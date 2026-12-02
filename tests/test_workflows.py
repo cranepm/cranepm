@@ -1,10 +1,16 @@
 """Every workflow under .github/workflows runs only in cranepm/cranepm, and the checks workflow runs the full
-tier on Ubuntu and macOS by every supported Python.
+tier on Ubuntu and macOS by every supported Python, on each pull request and each push to main; the package's
+classifiers name the Pythons the checks run.
 
 A fork with Actions enabled would run a job that has no condition, so each job's `if:` is exactly GUARD,
-the repository's name, and nothing else. The supported Pythons run from the floor of requires-python (pyproject.toml) to the Python of the
-development environment (environment.yml), so the matrix follows either when it moves. Each check is seen
-failing on a plant in a copy of a workflow.
+the repository's name, or GUARD and the one event the job runs on (EVENT_ONLY), and nothing else. The
+supported Pythons run from the floor of requires-python (pyproject.toml) to the Python of the
+development environment (environment.yml), so the matrix follows either when it moves. Public main changes
+only by release commits, so its pushes run the full tier and show each release's status (TRIGGERS); the commit
+form is a contributor's, checked on pull requests alone (COMMITS_ONLY); and each push to main is its own
+concurrency group, so a later release never cancels an earlier one's run. The package names each Python of
+the matrix in a classifier (PYTHON_CLASSIFIER), and no other, which PyPI shows and the README's badge reads. Each check is seen failing on a
+plant in a copy of a workflow.
 """
 
 import re
@@ -19,8 +25,13 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 CHECKS = WORKFLOWS / "checks.yml"
 GUARD = "github.repository == 'cranepm/cranepm'"
+# A job that runs on only one of its workflow's events: the guard, and that event, nothing more.
+EVENT_ONLY = re.compile(re.escape(GUARD) + r" && github\.event_name == '[a-z_]+'")
 SYSTEMS = ["ubuntu-latest", "macos-latest"]  # no Windows job (CONTRIBUTING.md's platform notes)
 SETUP = "conda-incubator/setup-miniconda@v3"
+TRIGGERS = {"pull_request": None, "push": {"branches": ["main"]}}
+COMMITS_ONLY = f"{GUARD} && github.event_name == 'pull_request'"
+PYTHON_CLASSIFIER = re.compile(r"Programming Language :: Python :: (3\.\d+)")
 
 
 def workflows() -> list[Path]:
@@ -35,7 +46,8 @@ def condition(job: dict[str, Any]) -> str:
 
 def unguarded(text: str) -> list[str]:
     jobs = yaml.safe_load(text).get("jobs") or {}
-    return [name for name, job in jobs.items() if condition(job) != GUARD]
+    return [name for name, job in jobs.items()
+            if condition(job) != GUARD and not EVENT_ONLY.fullmatch(condition(job))]
 
 
 def supported() -> list[str]:
@@ -72,6 +84,30 @@ def matrix_problems(text: str) -> list[str]:
     return found
 
 
+def classifier_problems(pyproject: str, checks: str) -> list[str]:
+    """The package's Python classifiers against the Pythons of the checks' matrix."""
+    classifiers = tomllib.loads(pyproject)["project"].get("classifiers", [])
+    named = [m[1] for c in classifiers if (m := PYTHON_CLASSIFIER.fullmatch(c))]
+    matrix = (yaml.safe_load(checks).get("jobs") or {}).get("full", {}).get("strategy", {}).get("matrix", {})
+    if named != matrix.get("python"):
+        return [f"the classifiers name {named}, the checks run {matrix.get('python')}"]
+    return []
+
+
+def trigger_problems(text: str) -> list[str]:
+    found = []
+    flow: dict[Any, Any] = yaml.safe_load(text)
+    trigger = flow.get(True) or flow.get("on")  # YAML 1.1 reads the key `on` as true
+    if trigger != TRIGGERS:
+        found.append(f"the checks run on {trigger}, not {TRIGGERS}")
+    if condition((flow.get("jobs") or {}).get("commits", {})) != COMMITS_ONLY:
+        found.append("the commit form is not checked on pull requests alone")
+    group = str((flow.get("concurrency") or {}).get("group", ""))
+    if "github.event.pull_request.number" not in group or "github.sha" not in group:
+        found.append(f"the concurrency group {group!r} is not a pull request's or a push's own")
+    return found
+
+
 def test_every_job_runs_only_in_the_public_repository() -> None:
     found = workflows()
     assert {p.name for p in found} >= {"checks.yml", "release.yml"}  # the positive control: the files are read
@@ -85,11 +121,24 @@ def test_the_checks_run_every_supported_python() -> None:
     assert matrix_problems(CHECKS.read_text()) == []
 
 
+def test_the_classifiers_name_each_python_the_checks_run() -> None:
+    pyproject = (ROOT / "pyproject.toml").read_text()
+    assert "Programming Language :: Python :: 3.12" in pyproject  # the positive control: the classifiers are read
+    assert classifier_problems(pyproject, CHECKS.read_text()) == []
+
+
+def test_the_checks_run_on_pull_requests_and_pushes_to_main() -> None:
+    assert trigger_problems(CHECKS.read_text()) == []
+
+
 UNGUARDED = {
     "an added job without the condition": ("\njobs:\n", "\njobs:\n  extra:\n    runs-on: ubuntu-latest\n"
                                                          "    steps:\n      - run: true\n"),
     "a condition that is always true": (f"    if: {GUARD}\n", f"    if: {GUARD} || true\n"),
     "another repository": (f"    if: {GUARD}\n", "    if: github.repository == 'someone/cranepm'\n"),
+    "an event condition that is always true": (f"    if: {GUARD}\n",
+                                               f"    if: {GUARD} && github.event_name == 'push' || true\n"),
+    "an event condition without the guard": (f"    if: {GUARD}\n", "    if: github.event_name == 'push'\n"),
 }
 
 
@@ -117,3 +166,46 @@ def test_a_planted_matrix_fault_is_found(plant: str) -> None:
     text = CHECKS.read_text()
     assert old in text
     assert matrix_problems(text.replace(old, new, 1)) != []
+
+
+TRIGGER = {
+    "no push": ("  push:\n    branches: [main]\n", ""),
+    "a push to any branch": ("  push:\n    branches: [main]\n", "  push:\n"),
+    "the commit form on a push": (f"    if: {COMMITS_ONLY}\n", f"    if: {GUARD}\n"),
+    "one group for every push": ("checks-${{ github.event.pull_request.number || github.sha }}",
+                                 "checks-${{ github.event.pull_request.number }}"),
+}
+
+
+@pytest.mark.parametrize("plant", TRIGGER)
+def test_a_planted_trigger_fault_is_found(plant: str) -> None:
+    old, new = TRIGGER[plant]
+    text = CHECKS.read_text()
+    assert old in text
+    assert trigger_problems(text.replace(old, new, 1)) != []
+
+
+CLASSIFIERS = {
+    "a classifier dropped": ("pyproject.toml", '  "Programming Language :: Python :: 3.13",\n', ""),
+    "a classifier the checks do not run": ("pyproject.toml", '  "Programming Language :: Python :: 3.14",\n',
+                                           '  "Programming Language :: Python :: 3.14",\n'
+                                           '  "Programming Language :: Python :: 3.15",\n'),
+    "a Python dropped from the matrix": ("checks.yml", '        python: ["3.12", "3.13", "3.14"]\n',
+                                         '        python: ["3.12", "3.13"]\n'),
+}
+
+
+@pytest.mark.parametrize("plant", CLASSIFIERS)
+def test_a_planted_classifier_fault_is_found(plant: str) -> None:
+    where, old, new = CLASSIFIERS[plant]
+    texts = {"pyproject.toml": (ROOT / "pyproject.toml").read_text(), "checks.yml": CHECKS.read_text()}
+    assert old in texts[where]
+    texts[where] = texts[where].replace(old, new, 1)
+    assert classifier_problems(texts["pyproject.toml"], texts["checks.yml"]) != []
+
+
+def test_a_job_limited_to_one_event_is_guarded() -> None:
+    """The negative control: the guard and one event is a guarded job."""
+    text = (WORKFLOWS / "checks.yml").read_text()
+    assert f"    if: {GUARD}\n" in text
+    assert unguarded(text.replace(f"    if: {GUARD}\n", f"    if: {GUARD} && github.event_name == 'pull_request'\n")) == []

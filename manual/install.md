@@ -1,34 +1,13 @@
 # Install
 
-You need Python 3.12, 3.13 or 3.14, and git, which keeps your plan's history. Python 3.15 waits on
-OR-Tools, the solver CranePM schedules with, which has no release for it yet. CranePM is developed and
-used day to day on macOS. CI checks it on macOS and Ubuntu. No check runs on Windows.
-
-Install it with [pipx](https://pipx.pypa.io), which gives it an environment of its own and puts
-`cranepm` on your `PATH`:
-
-```sh
-pipx install cranepm                     # or name a supported Python: pipx install --python python3.14 cranepm
+```{include} ../README.md
+:start-after: <!-- The manual includes the install text from here to its end (manual/install.md). -->
+:end-before: <!-- The install text the manual includes ends here. -->
 ```
 
-pipx installs with its own default Python; when that is not 3.12 to 3.14, `--python` names one that is.
-Without pipx, install it with pip into an environment of its own:
-
-```sh
-python3 -m venv ~/venvs/cranepm          # python3 --version says 3.12 to 3.14; or name one, such as python3.14
-source ~/venvs/cranepm/bin/activate      # in each new shell, before running cranepm
-pip install cranepm
-```
-
-The dashboard comes built inside the package, so nothing else is needed: no Node.js, npm or conda.
-`pipx upgrade cranepm` installs a newer release, or `pip install --upgrade cranepm` in the venv. Keep
-the environment where it is: the commit hooks CranePM installs in each project's repository run it by
-this Python (see [Onboard a project](onboard.md)); pipx keeps its environment in one place across upgrades. Check the
-install:
-
-```sh
-cranepm --help
-```
+Keep CranePM's environment where it is: the commit hooks CranePM installs in each project's repository
+run CranePM by that environment's Python (see [Onboard a project](onboard.md)). uv keeps it in one place
+across upgrades.
 
 To build CranePM from a clone instead, see [Contribute](contribute.md).
 

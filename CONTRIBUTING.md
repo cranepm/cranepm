@@ -43,7 +43,7 @@ Checks run in three tiers. `make help` lists every target.
 - **Fast**, on every commit. The pre-commit hook runs `make fast` on the staged files and refuses the
   commit if it fails.
 - **Full**, `make full`. Run it before you report a piece of work or open a pull request. It also runs
-  on every pull request.
+  on every pull request, and on each push to main, which is a release.
 - **Milestone**, at a milestone's close: `make mutate`, `make deep`, `make example`,
   `make benchmark-quality` and `make benchmark-scale`, and two fresh reviews of the work since the
   previous milestone:

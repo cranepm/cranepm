@@ -2,26 +2,31 @@
 # each commit in the convention's form and signed off (`make commits`), and the full tier (`make full`) on
 # Ubuntu and macOS by every supported Python, from requires-python's floor to the development environment's.
 # Windows is not run (CONTRIBUTING.md's platform notes).
+# The full tier also runs on each push to main, whose commits are releases, so each release shows its checks
+# and the README's badge their status; the commit form is a contributor's, so it is checked on pull requests
+# alone. A pull request's new push cancels its older run; each push to main runs to its end.
 # Each runs as a make target, so a contributor runs the same checks on their own machine first. Each job runs
-# only in cranepm/cranepm, so a fork's own Actions run none (tests/test_workflows.py holds the condition and
-# the matrix).
+# only in cranepm/cranepm, so a fork's own Actions run none (tests/test_workflows.py holds the condition, the
+# triggers and the matrix).
 name: checks
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.event.pull_request.number }}
+  group: checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
   commits:
     name: commit form and sign-off
     runs-on: ubuntu-latest
-    if: github.repository == 'cranepm/cranepm'
+    if: github.repository == 'cranepm/cranepm' && github.event_name == 'pull_request'
     defaults:
       run:
         shell: bash -el {0}

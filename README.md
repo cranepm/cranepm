@@ -11,7 +11,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/cranepm)](https://pypi.org/project/cranepm/)
 [![Licence: BSD 3-Clause](https://img.shields.io/badge/licence-BSD%203--Clause-blue)](https://github.com/cranepm/cranepm/blob/main/LICENSE)
 [![Checks](https://github.com/cranepm/cranepm/actions/workflows/checks.yml/badge.svg)](https://github.com/cranepm/cranepm/actions/workflows/checks.yml)
-[![Docs](https://readthedocs.org/projects/cranepm/badge/?version=latest)](https://docs.cranepm.org/en/latest/)
+[![Docs](https://readthedocs.org/projects/cranepm/badge/?version=stable)](https://docs.cranepm.org)
 
 CranePM plans your work so that every task carries the reason it exists:
 
@@ -46,18 +46,25 @@ anywhere. The manual is at [docs.cranepm.org](https://docs.cranepm.org).
 
 ## Install
 
-You need git and Python 3.12, 3.13 or 3.14. Python 3.15 waits on OR-Tools, the solver CranePM
-schedules with, which has no release for it yet. CranePM is developed and used day to day on
-macOS. CI checks it on macOS and Ubuntu (`.github/workflows/checks.yml`). No check runs on Windows.
+<!-- The manual includes the install text from here to its end (manual/install.md). -->
+You need git, which keeps your plan's history. CranePM runs on Python 3.12, 3.13 or 3.14. Python 3.15
+waits on OR-Tools, the solver CranePM schedules with, which has no release for it yet. CranePM is
+developed and used day to day on macOS. CI checks it on macOS and Ubuntu. No check runs on Windows.
 
-Install it with [pipx](https://pipx.pypa.io), which gives CranePM an environment of its own and puts
-`cranepm` on your `PATH`:
+Install it with [uv](https://docs.astral.sh/uv/), which gives CranePM an environment of its own,
+with a supported Python, and puts `cranepm` on your `PATH`. Get uv with its installer, or another way
+[uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/) gives, then install
+CranePM:
 
 ```sh
-pipx install cranepm                     # or name a supported Python: pipx install --python python3.14 cranepm
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv tool install cranepm                  # or name a supported Python: uv tool install --python 3.14 cranepm
 ```
 
-Or, without pipx, install it with pip into an environment of its own:
+When the Python uv chooses is not 3.12 to 3.14, `--python` names one that is, and uv fetches it if you
+have none. `uv tool upgrade cranepm` installs a newer release.
+
+Or, without uv, install it with pip into an environment of its own:
 
 ```sh
 python3 -m venv ~/venvs/cranepm          # python3 --version says 3.12 to 3.14; or name one, such as python3.14
@@ -65,8 +72,9 @@ source ~/venvs/cranepm/bin/activate      # in each new shell, before running cra
 pip install cranepm
 ```
 
-The package carries the dashboard already built, so you need no Node.js, npm or conda.
-`cranepm --help` lists the commands.
+`pip install --upgrade cranepm` in the venv installs a newer release. The package carries the dashboard
+already built, so you need no Node.js, npm or conda. `cranepm --help` lists the commands.
+<!-- The install text the manual includes ends here. -->
 
 ## Run it on the example
 
@@ -161,7 +169,7 @@ For Claude Code, the plugin in `method/`:
 - adds `/cranepm:trace-decision`, which traces a choice by the method and records it in the commit
   that makes it
 
-Install it from this repository's marketplace, which holds the latest release, the one pip installs:
+Install it from this repository's marketplace, which holds the latest release, the one uv and pip install:
 
 ```sh
 claude plugin marketplace add cranepm/cranepm

@@ -5,6 +5,20 @@ Every release of CranePM is listed here, newest first, in the form of
 the Nth release of that day, as [SECURITY.md](SECURITY.md) says. The section of each release is its
 GitHub Release's notes.
 
+## [2026.12.2.2] - 2026-12-02
+
+### Changed
+
+- **Installs with uv.** The README and the manual give uv as the way to install CranePM,
+  `uv tool install cranepm`, and `uv tool upgrade cranepm` for a newer release: uv brings a supported
+  Python, so you need not find one first. pip into an environment of its own stays the alternative.
+
+### Fixed
+
+- **The README's badges.** The Python badge names each Python the checks run, 3.12, 3.13 and 3.14; the
+  checks badge shows the checks of the latest release, which now run on each push to main; and the docs
+  badge reports the manual's stable version and links to https://docs.cranepm.org.
+
 ## [2026.12.2.1] - 2026-12-02
 
 The first public release.

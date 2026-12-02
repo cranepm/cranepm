@@ -4,10 +4,17 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cranepm"
-version = "2026.12.2.1"
+version = "2026.12.2.2"
 description = "Purpose-driven project management and execution"
 readme = "README.md"
 requires-python = ">=3.12"
+# Each Python the checks run, the matrix of .github/workflows/checks.yml (tests/test_workflows.py), which PyPI
+# shows and the README's Python badge reads.
+classifiers = [
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+]
 authors = [{ name = "B. L. Alterman", email = "blaltermanphd@gmail.com" }]
 maintainers = [{ name = "B. L. Alterman", email = "blaltermanphd@gmail.com" }]
 dependencies = [
