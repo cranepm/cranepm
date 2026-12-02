@@ -1,0 +1,53 @@
+# The resources and registries of the data home behind contract/fixtures/minimal.json; its nodes
+# are in nodes.jsonl beside this file. Loaded with `cranepm load --data-home` and exported at
+# 2026-11-16T14:00:00Z, they give that file exactly. Availability as
+# contract/fixtures/README.md states it.
+
+# The registries: every category and task type the fixture names.
+[[categories]]
+name = "research"
+
+[[categories]]
+name = "service"
+
+[[task_types]]
+name = "analysis"
+
+[[task_types]]
+name = "code"
+
+[[task_types]]
+name = "documentation"
+
+[[task_types]]
+name = "papers"
+
+[[task_types]]
+name = "paperwork"
+
+[[task_types]]
+name = "talks"
+
+[[resources]]
+id = "human"
+name = "Alex"
+kind = "renewable"
+unit = "hours"
+capacity = 1
+
+[resources.availability]
+timezone = "America/New_York"
+holidays = "us-federal"
+weekly = { mon = [["09:00", "17:00"]], tue = [["09:00", "17:00"]], wed = [["09:00", "17:00"]], thu = [["09:00", "17:00"]], fri = [["09:00", "17:00"]] }
+
+[[resources]]
+id = "agents"
+name = "Agents"
+kind = "renewable"
+unit = "hours"
+capacity = 5
+
+[resources.availability]
+timezone = "America/New_York"
+holidays = "us-federal"
+weekly = { mon = [["09:00", "17:00"]], tue = [["09:00", "17:00"]], wed = [["09:00", "17:00"]], thu = [["09:00", "17:00"]], fri = [["09:00", "17:00"]] }

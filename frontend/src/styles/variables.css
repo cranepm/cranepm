@@ -1,0 +1,57 @@
+:root {
+  /* Structural tokens (R=G=B, pure neutral) */
+  --stroke-contrast: #000000;
+  --bg-deep: #0d0d0d;
+  --bg-page: #151515;
+  --bg-card: #1c1c1c;
+  --bg-row-alt: #222222;
+  --bg-hover: #262626;
+  --bg-active-tint: rgba(0, 114, 178, 0.2);
+  --bg-selected: #2a2a2a;
+  --grid-minor: #2a2a2a;
+  --border: #2e2e2e;
+  --grid-major: #3a3a3a;
+  --arrow-non-critical: #4d4d4d;
+  --text-muted: #666666;
+  --text-secondary: #999999;
+  --text-primary: #e6e6e6;
+
+  /* Semantic tokens (Okabe-Ito canonical) */
+  --done: #009e73;
+  --in-progress: #006ba7;
+  --link: #1a8ac9;
+  --danger: #d55e00;
+  --warning: #e69f00;
+  --not-started: #999999;
+  --cancelled: #999999;
+  --critical-path: #cc79a7;
+  --selection: #f0e442;
+  --slack: #56b4e9;
+  --lag: #e69f00;
+
+  /* Semantic variants (derived from base) */
+  --in-progress-dark: #005a8c;
+  --in-progress-light: #1a8ac9;
+  --done-dark: #007a5a;
+  --done-light: #1ab38a;
+  --danger-dark: #a84900;
+  --danger-light: #e8751a;
+  --not-started-dark: #777777;
+  --not-started-light: #adadad;
+  --cancelled-dark: #777777;
+  --cancelled-light: #adadad;
+
+  /* Type: the one font token, Inter (brand/fonts/, declared in global.css) before the system stack */
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Brand colours (brand/README.md, Colours): the mark's identity only, never a meaning in the data */
+  --brand-navy: #0F2836;
+  --brand-gold: #D7B56A;
+  --brand-neutral-light: #E6E6E6;
+
+  /* Threshold aliases */
+  --threshold-healthy: #009e73;
+  --threshold-warning: #e69f00;
+  --threshold-critical: #d55e00;
+  --threshold-nodata: #999999;
+}

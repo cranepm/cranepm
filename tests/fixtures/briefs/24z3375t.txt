@@ -1,0 +1,32 @@
+24z3375t  Archive analysis data
+Project   : 0ga8bnxh  Fixture paper
+Status    : not_started
+Owner     : agents
+Type      : code
+Hours     : 12
+Remaining : none
+To start  : cranepm status 24z3375t in_progress
+
+WHY
+Purpose: Keep the figures reproducible after the draft.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Serves: contract-carries. The contract carries the project's schedule and goal
+
+DONE WHEN
+Data and scripts archived with a DOI.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Tue 2026-11-17 15:00 EST
+Finish                : Thu 2026-11-19 11:00 EST
+Late finish           : Thu 2026-11-19 11:00 EST
+Float                 : 0 h
+Critical              : yes
+Ready                 : no
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none
+
+WAITS ON
+- kvksfbxw  Review analysis  [not_started]  finish Tue 2026-11-17 15:00 EST  lag 0 h
+  Purpose: Check the agent's figures before they enter the draft.
+  Done when: Review notes resolved.

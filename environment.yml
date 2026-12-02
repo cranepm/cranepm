@@ -1,0 +1,9 @@
+name: cranepm
+channels:
+  - conda-forge
+dependencies:
+  - python=3.14
+  - nodejs=22
+  - pip
+  - pip:
+      - -e ".[dev,docs]"

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions
+    url: https://docs.cranepm.org
+    about: How to install, set up and use CranePM is in the manual.
+  - name: A security vulnerability
+    url: https://github.com/cranepm/cranepm/security/policy
+    about: Report it privately, as SECURITY.md says, never in an issue.

@@ -1,0 +1,133 @@
+# Publishes a release of CranePM to PyPI. A release's tag, its CalVer version YYYY.M.D.N, starts it. The
+# version is unpadded, as PEP 440 normalizes a version, so the tag is the version PyPI shows; the tag
+# patterns take a month and a day of one or two digits, neither starting with 0, and use only [...] and *,
+# which tests/test_release_workflow.py's fnmatch reads as GitHub does. The
+# package is built once, with the views inside it (`make package`), and proven by a clean install
+# (`make clean-install`); it is published to TestPyPI, installed from there into a fresh environment and
+# run; and only then published to PyPI, where a version can never be uploaded again. Once PyPI has it, the tag
+# becomes a GitHub Release, which Zenodo archives with a DOI under CranePM's concept DOI, reading CITATION.cff;
+# a publish that fails makes no Release. The Release's notes are the version's section of CHANGELOG.md, read in
+# the build (tests/changelog.py), so a release without its section stops before anything is published.
+# Both indexes take the package by trusted publishing: each publishing job proves it runs this workflow,
+# in this repository and in its environment, with a short-lived OpenID Connect token, so no password or
+# API token is stored anywhere.
+# Each job runs only in cranepm/cranepm, so a fork's own Actions run none (tests/test_workflows.py).
+name: release
+
+on:
+  push:
+    tags:
+      - "[0-9][0-9][0-9][0-9].[1-9].[1-9].*"
+      - "[0-9][0-9][0-9][0-9].[1-9].[1-3][0-9].*"
+      - "[0-9][0-9][0-9][0-9].1[0-2].[1-9].*"
+      - "[0-9][0-9][0-9][0-9].1[0-2].[1-3][0-9].*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+
+jobs:
+  build:
+    name: build the package
+    runs-on: ubuntu-latest
+    if: github.repository == 'cranepm/cranepm'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: the tag is the package's version
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          echo "tag ${GITHUB_REF_NAME}, package version ${version}"
+          test "${version}" = "${GITHUB_REF_NAME}"
+      - name: the release's notes, its section of CHANGELOG.md
+        run: python tests/changelog.py "${GITHUB_REF_NAME}" > release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: release-notes.md
+          if-no-files-found: error
+      - name: the frontend's packages
+        run: cd frontend && npm ci
+      - run: python -m pip install build
+      - run: make package PYTHON=python NPM=npm
+      - run: make clean-install PYTHON=python
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: dist/
+          if-no-files-found: error
+
+  testpypi:
+    name: publish to TestPyPI
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.repository == 'cranepm/cranepm'
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/cranepm/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  testpypi-install:
+    name: install from TestPyPI
+    needs: testpypi
+    runs-on: ubuntu-latest
+    if: github.repository == 'cranepm/cranepm'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tests/check_install.py --index https://test.pypi.org/simple/ "cranepm==${GITHUB_REF_NAME}"
+
+  pypi:
+    name: publish to PyPI
+    needs: testpypi-install
+    runs-on: ubuntu-latest
+    if: github.repository == 'cranepm/cranepm'
+    environment:
+      name: pypi
+      url: https://pypi.org/project/cranepm/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    name: make the GitHub Release
+    needs: pypi
+    runs-on: ubuntu-latest
+    if: github.repository == 'cranepm/cranepm'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
+      - name: the tag becomes a Release, its notes the version's section of CHANGELOG.md, which Zenodo archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '\nOn PyPI: https://pypi.org/project/cranepm/%s/\n' "${GITHUB_REF_NAME}" >> release-notes.md
+          gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --verify-tag \
+            --title "CranePM ${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md

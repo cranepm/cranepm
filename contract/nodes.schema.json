@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cranepm.local/contract/nodes.schema.json",
+  "title": "nodes.jsonl line",
+  "description": "The node schema: the shape of one line of nodes.jsonl in the data home, one node per line. Each node declares its kind, and each kind has its own fields, each required or allowed; a node carries no other. CranePM checks every line against it at load, in its writers and in the data home's commit hook; the readers validate through models generated from it (src/cranepm/cli/node_models.py, `make models`). The canonical form `cranepm fmt` writes lists each kind's fields in the order given here.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Project"
+    },
+    {
+      "$ref": "#/$defs/Group"
+    },
+    {
+      "$ref": "#/$defs/Task"
+    }
+  ],
+  "$defs": {
+    "Project": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A project: a why. Its governance lives in the GOVERNANCE.md its pointer names.",
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "governance",
+        "category"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-hjkmnp-tv-z]{8}$",
+          "description": "Eight characters drawn once from Crockford's base32 alphabet, unique across every node, stable forever."
+        },
+        "kind": {
+          "const": "project",
+          "description": "The node's kind."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project's title."
+        },
+        "governance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The pointer to the project's GOVERNANCE.md, in one of its places: an absolute path, one starting with ~, or one relative to the data home, which every clone of the data home reads wherever it lies."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A registered category."
+        },
+        "parent": {
+          "type": "string",
+          "pattern": "^[0-9a-hjkmnp-tv-z]{8}$",
+          "description": "The id of the one node it is part of: a project or a group. Every project but the root has one; absent for the root."
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The folders its work lives in, each a path relative to the workspace. Absent is none."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Hidden from views when true; nothing is ever deleted. Absent is false."
+        }
+      }
+    },
+    "Group": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A group: a grouping of work with no why of its own, whose status, dates and totals roll up from the tasks beneath it.",
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "parent"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-hjkmnp-tv-z]{8}$",
+          "description": "The node's id."
+        },
+        "kind": {
+          "const": "group",
+          "description": "The node's kind."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The group's title."
+        },
+        "parent": {
+          "type": "string",
+          "pattern": "^[0-9a-hjkmnp-tv-z]{8}$",
+          "description": "The id of the one node it is part of: a project or a group."
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why the group exists, when it states it."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Hidden from views when true; nothing is ever deleted. Absent is false."
+        }
+      }
+    },
+    "Task": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A task: a step of doing.",
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "parent",
+        "purpose",
+        "acceptance_criteria",
+        "type",
+        "owner",
+        "hours",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-hjkmnp-tv-z]{8}$",
+          "description": "The node's id."
+        },
+        "kind": {
+          "const": "task",
+          "description": "The node's kind."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The task's title; a named deadline is a milestone whose title names it."
+        },
+        "parent": {
+          "type": "string",
+          "pattern": "^[0-9a-hjkmnp-tv-z]{8}$",
+          "description": "The id of the one node it is part of: a project or a group."
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why the task exists."
+        },
+        "acceptance_criteria": {
+          "type": "string",
+          "minLength": 1,
+          "description": "How to tell the task is done."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A registered task type."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The resource the task occupies: the human or the agents."
+        },
+        "hours": {
+          "type": "number",
+          "minimum": 0,
+          "multipleOf": 0.25,
+          "description": "The task's duration in working hours: the estimate; zero for a milestone."
+        },
+        "status": {
+          "enum": [
+            "not_started",
+            "in_progress",
+            "done",
+            "cancelled"
+          ],
+          "description": "The task's status, set by status updates."
+        },
+        "remaining_hours": {
+          "type": "number",
+          "minimum": 0,
+          "multipleOf": 0.25,
+          "description": "Remaining working hours, set exactly when the task is in progress."
+        },
+        "actual_start": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "description": "When work started, in UTC; set for a task in progress or done."
+        },
+        "actual_finish": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "description": "When the task was done, in UTC; set for a done task."
+        },
+        "deadline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "kind"
+          ],
+          "description": "An optional deadline: an instant in UTC plus hard or soft.",
+          "properties": {
+            "at": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+            },
+            "kind": {
+              "enum": [
+                "hard",
+                "soft"
+              ]
+            }
+          }
+        },
+        "start_no_earlier_than": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "description": "An optional start-no-earlier-than instant, in UTC."
+        },
+        "dependencies": {
+          "type": "array",
+          "description": "Finish-to-start predecessors, each a task or a group, with an optional lag in working hours (absent is zero).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "predecessor"
+            ],
+            "properties": {
+              "predecessor": {
+                "type": "string",
+                "pattern": "^[0-9a-hjkmnp-tv-z]{8}$"
+              },
+              "lag_hours": {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.25
+              }
+            }
+          }
+        },
+        "usage": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "description": "Estimated consumption of named budget resources, in each budget's unit; absent counts as zero."
+        },
+        "attended": {
+          "type": "boolean",
+          "description": "Attended agent work: scheduled only where the human is available too. Absent is false."
+        },
+        "serves": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": "The statement slugs of the objectives of its nearest project the task serves. Absent is none."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Hidden from views when true; nothing is ever deleted. Absent is false."
+        }
+      }
+    }
+  }
+}

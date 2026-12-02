@@ -1,0 +1,92 @@
+# The showcase's resources, registries and health settings; its nodes are in nodes.jsonl beside
+# this file. Its dates are written around one Monday, and `cranepm example` moves every one of them by
+# whole weeks so that Monday is the Monday of the week it is written (cranepm/cli/example.py).
+
+[[categories]]
+name = "research"
+one_at_a_time = true
+weekly_target_hours = 12
+
+[[categories]]
+name = "software"
+weekly_target_hours = 6
+
+[[categories]]
+name = "service"
+weekly_target_hours = 3
+
+[[categories]]
+name = "fieldwork"
+
+[[categories]]
+name = "admin"
+
+[[task_types]]
+name = "analysis"
+
+[[task_types]]
+name = "code"
+
+[[task_types]]
+name = "documentation"
+
+[[task_types]]
+name = "fieldwork"
+
+[[task_types]]
+name = "paperwork"
+
+[[task_types]]
+name = "review"
+
+[[task_types]]
+name = "talks"
+
+[[task_types]]
+name = "writing"
+
+[[resources]]
+id = "human"
+name = "Alex"
+kind = "renewable"
+unit = "hours"
+capacity = 1
+attended_share = 0.5
+
+[resources.availability]
+timezone = "America/New_York"
+holidays = "us-federal"
+weekly = { mon = [["09:00", "12:00"], ["13:00", "17:00"]], tue = [["09:00", "12:00"], ["13:00", "17:00"]], wed = [["09:00", "12:00"], ["13:00", "17:00"]], thu = [["09:00", "12:00"], ["13:00", "17:00"]], fri = [["09:00", "12:00"], ["13:00", "17:00"]] }
+exceptions = [
+  { day = 2026-11-25, ranges = [["09:00", "12:00"]] },
+  { day = 2026-12-11, ranges = [] },
+]
+fixed_blocks = [
+  { title = "Group meeting", start = 2026-11-03T19:00:00Z, end = 2026-11-03T20:00:00Z, rrule = "FREQ=WEEKLY;BYDAY=TU" },
+  { title = "Committee meeting", start = 2026-11-18T15:00:00Z, end = 2026-11-18T17:00:00Z },
+]
+
+[[resources]]
+id = "agents"
+name = "Agents"
+kind = "renewable"
+unit = "hours"
+capacity = 3
+
+[resources.availability]
+timezone = "America/New_York"
+holidays = "none"
+weekly = { mon = [["07:00", "23:00"]], tue = [["07:00", "23:00"]], wed = [["07:00", "23:00"]], thu = [["07:00", "23:00"]], fri = [["07:00", "23:00"]], sat = [["07:00", "23:00"]], sun = [["07:00", "23:00"]] }
+fixed_blocks = [
+  { title = "Cluster maintenance", start = 2026-11-29T12:00:00Z, end = 2026-11-29T18:00:00Z },
+]
+
+[[resources]]
+id = "model-budget"
+name = "Model usage"
+kind = "budget"
+unit = "dollars"
+capacity = 150
+
+[health]
+at_risk_float_hours = 12

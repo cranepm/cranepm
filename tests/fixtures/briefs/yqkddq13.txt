@@ -1,0 +1,32 @@
+yqkddq13  Talk at group meeting
+Project   : ta3jcmwy  Fixture talk
+Status    : not_started
+Owner     : human
+Type      : talks
+Hours     : 0
+Remaining : none
+To start  : cranepm status yqkddq13 in_progress
+
+WHY
+Purpose: Name the date the talk is given.
+Goal (ta3jcmwy): Present the paper's result at the group meeting, so the contract carries a dependency between projects.
+Serves: talk-given. The talk is given at the group meeting
+
+DONE WHEN
+Talk given.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Thu 2026-11-19 16:00 EST
+Finish                : Thu 2026-11-19 16:00 EST
+Late finish           : Thu 2026-11-19 16:00 EST
+Float                 : 0 h
+Critical              : yes
+Ready                 : no
+Deadline              : hard Fri 2026-11-20 17:00 EST
+Binding deadline      : none
+Start no earlier than : none
+
+WAITS ON
+- z4h6m1d6  Rehearse talk  [not_started]  finish Thu 2026-11-19 16:00 EST  lag 0 h
+  Purpose: Fit the talk to its slot.
+  Done when: One timed run under 20 minutes.

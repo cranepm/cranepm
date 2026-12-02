@@ -1,0 +1,702 @@
+{
+  "dataDate": "2026-11-16T14:00:00Z",
+  "humanName": "Alex",
+  "baseline": null,
+  "projects": [
+    {
+      "id": "0ga8bnxh",
+      "name": "Fixture paper",
+      "goal": "Show that the contract carries one small project's schedule and intent end to end.",
+      "category": "research",
+      "parent": "xbsm4k8p",
+      "complete": false,
+      "start": "2026-11-12T14:00:00Z",
+      "finish": "2026-11-19T16:00:00Z",
+      "percentComplete": 25
+    },
+    {
+      "id": "ta3jcmwy",
+      "name": "Fixture talk",
+      "goal": "Present the paper's result at the group meeting, so the contract carries a dependency between projects.",
+      "category": "service",
+      "parent": "xbsm4k8p",
+      "complete": false,
+      "start": "2026-11-16T14:00:00Z",
+      "finish": "2026-11-19T21:00:00Z",
+      "percentComplete": 0
+    },
+    {
+      "id": "xbsm4k8p",
+      "name": "Fixture work",
+      "goal": "Show that one why, the root's, stands above all the fixture's work.",
+      "category": "research",
+      "parent": null,
+      "complete": false,
+      "start": "2026-11-12T14:00:00Z",
+      "finish": "2026-11-19T21:00:00Z",
+      "percentComplete": 19.672131147540984
+    }
+  ],
+  "tasks": [
+    {
+      "id": "24z3375t",
+      "kind": "task",
+      "project": "0ga8bnxh",
+      "parent": null,
+      "title": "Archive analysis data",
+      "purpose": "Keep the figures reproducible after the draft.",
+      "acceptanceCriteria": "Data and scripts archived with a DOI.",
+      "type": "code",
+      "status": "not_started",
+      "owner": "agents",
+      "attended": false,
+      "hours": 12,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [
+        {
+          "predecessor": "kvksfbxw",
+          "lagHours": 0
+        }
+      ],
+      "start": "2026-11-17T20:00:00Z",
+      "finish": "2026-11-19T16:00:00Z",
+      "lateFinish": "2026-11-19T16:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": {
+        "task": "kvksfbxw",
+        "kind": "dependency"
+      },
+      "critical": true,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 0,
+      "segments": [
+        {
+          "start": "2026-11-17T20:00:00Z",
+          "end": "2026-11-17T22:00:00Z"
+        },
+        {
+          "start": "2026-11-18T14:00:00Z",
+          "end": "2026-11-18T22:00:00Z"
+        },
+        {
+          "start": "2026-11-19T14:00:00Z",
+          "end": "2026-11-19T16:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "d370knsv",
+      "kind": "task",
+      "project": "0ga8bnxh",
+      "parent": null,
+      "title": "Gather sources",
+      "purpose": "Collect the observations the analysis needs.",
+      "acceptanceCriteria": "Sources listed in the project notes.",
+      "type": "papers",
+      "status": "done",
+      "owner": "human",
+      "attended": false,
+      "hours": 8,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [],
+      "start": "2026-11-12T14:00:00Z",
+      "finish": "2026-11-12T22:00:00Z",
+      "lateFinish": null,
+      "bindingDeadline": null,
+      "heldUpBy": null,
+      "critical": false,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 100,
+      "segments": []
+    },
+    {
+      "id": "e3vnz0s7",
+      "kind": "task",
+      "project": "0ga8bnxh",
+      "parent": null,
+      "title": "Draft submitted to co-authors",
+      "purpose": "Mark the hand-off to co-authors.",
+      "acceptanceCriteria": "Draft sent.",
+      "type": "papers",
+      "status": "not_started",
+      "owner": "human",
+      "attended": false,
+      "hours": 0,
+      "remainingHours": null,
+      "deadline": {
+        "at": "2026-11-20T22:00:00Z",
+        "kind": "hard"
+      },
+      "startNoEarlierThan": null,
+      "dependencies": [
+        {
+          "predecessor": "s45tvwmk",
+          "lagHours": 0
+        }
+      ],
+      "start": "2026-11-18T20:00:00Z",
+      "finish": "2026-11-18T20:00:00Z",
+      "lateFinish": "2026-11-19T16:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": {
+        "task": "s45tvwmk",
+        "kind": "dependency"
+      },
+      "critical": false,
+      "late": false,
+      "lateHours": 0,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": true,
+      "ready": false,
+      "percentComplete": 0,
+      "segments": []
+    },
+    {
+      "id": "f84kdjss",
+      "kind": "task",
+      "project": "0ga8bnxh",
+      "parent": null,
+      "title": "Collect conference dates",
+      "purpose": "Know which meetings the result can go to.",
+      "acceptanceCriteria": "Dates listed.",
+      "type": "documentation",
+      "status": "not_started",
+      "owner": "agents",
+      "attended": false,
+      "hours": 3,
+      "remainingHours": null,
+      "deadline": {
+        "at": "2026-11-16T22:00:00Z",
+        "kind": "soft"
+      },
+      "startNoEarlierThan": "2026-11-16T20:00:00Z",
+      "dependencies": [],
+      "start": "2026-11-16T20:00:00Z",
+      "finish": "2026-11-17T15:00:00Z",
+      "lateFinish": "2026-11-16T22:00:00Z",
+      "bindingDeadline": "f84kdjss",
+      "heldUpBy": null,
+      "critical": true,
+      "late": false,
+      "lateHours": 17,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 0,
+      "segments": [
+        {
+          "start": "2026-11-16T20:00:00Z",
+          "end": "2026-11-16T22:00:00Z"
+        },
+        {
+          "start": "2026-11-17T14:00:00Z",
+          "end": "2026-11-17T15:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "hnc9x8q1",
+      "kind": "group",
+      "project": "0ga8bnxh",
+      "parent": null,
+      "title": "Analysis",
+      "purpose": "Turn the sources into the result the draft reports.",
+      "acceptanceCriteria": null,
+      "type": null,
+      "status": "in_progress",
+      "owner": null,
+      "attended": false,
+      "hours": 16,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [],
+      "start": "2026-11-13T14:00:00Z",
+      "finish": "2026-11-17T20:00:00Z",
+      "lateFinish": "2026-11-17T20:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": null,
+      "critical": true,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 25,
+      "segments": []
+    },
+    {
+      "id": "j8x8j1cf",
+      "kind": "task",
+      "project": "0ga8bnxh",
+      "parent": "hnc9x8q1",
+      "title": "Run analysis",
+      "purpose": "Produce the figures from the gathered sources.",
+      "acceptanceCriteria": "Figures committed.",
+      "type": "code",
+      "status": "in_progress",
+      "owner": "agents",
+      "attended": false,
+      "hours": 8,
+      "remainingHours": 4,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [
+        {
+          "predecessor": "d370knsv",
+          "lagHours": 0
+        }
+      ],
+      "start": "2026-11-13T14:00:00Z",
+      "finish": "2026-11-16T18:00:00Z",
+      "lateFinish": "2026-11-16T18:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": null,
+      "critical": true,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 50,
+      "segments": [
+        {
+          "start": "2026-11-16T14:00:00Z",
+          "end": "2026-11-16T18:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "jn5w539n",
+      "kind": "task",
+      "project": "0ga8bnxh",
+      "parent": null,
+      "title": "Alternative analysis",
+      "purpose": "A second method, set aside.",
+      "acceptanceCriteria": "Not pursued.",
+      "type": "analysis",
+      "status": "cancelled",
+      "owner": "human",
+      "attended": false,
+      "hours": 6,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [
+        {
+          "predecessor": "kvksfbxw",
+          "lagHours": 0
+        }
+      ],
+      "start": null,
+      "finish": null,
+      "lateFinish": null,
+      "bindingDeadline": null,
+      "heldUpBy": null,
+      "critical": false,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 0,
+      "segments": []
+    },
+    {
+      "id": "kvksfbxw",
+      "kind": "task",
+      "project": "0ga8bnxh",
+      "parent": "hnc9x8q1",
+      "title": "Review analysis",
+      "purpose": "Check the agent's figures before they enter the draft.",
+      "acceptanceCriteria": "Review notes resolved.",
+      "type": "analysis",
+      "status": "not_started",
+      "owner": "human",
+      "attended": false,
+      "hours": 8,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [
+        {
+          "predecessor": "j8x8j1cf",
+          "lagHours": 2
+        }
+      ],
+      "start": "2026-11-16T20:00:00Z",
+      "finish": "2026-11-17T20:00:00Z",
+      "lateFinish": "2026-11-17T20:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": {
+        "task": "j8x8j1cf",
+        "kind": "dependency"
+      },
+      "critical": true,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 0,
+      "segments": [
+        {
+          "start": "2026-11-16T20:00:00Z",
+          "end": "2026-11-16T22:00:00Z"
+        },
+        {
+          "start": "2026-11-17T14:00:00Z",
+          "end": "2026-11-17T20:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "qm4gpp99",
+      "kind": "task",
+      "project": "0ga8bnxh",
+      "parent": null,
+      "title": "Order poster tube",
+      "purpose": "Have a tube ready for the poster.",
+      "acceptanceCriteria": "Order placed.",
+      "type": "paperwork",
+      "status": "not_started",
+      "owner": "agents",
+      "attended": false,
+      "hours": 1,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [],
+      "start": "2026-11-16T14:00:00Z",
+      "finish": "2026-11-16T15:00:00Z",
+      "lateFinish": "2026-11-19T16:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": null,
+      "critical": false,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": true,
+      "percentComplete": 0,
+      "segments": [
+        {
+          "start": "2026-11-16T14:00:00Z",
+          "end": "2026-11-16T15:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "s45tvwmk",
+      "kind": "task",
+      "project": "0ga8bnxh",
+      "parent": null,
+      "title": "Write draft",
+      "purpose": "State the result for co-authors and for the talk.",
+      "acceptanceCriteria": "Draft compiles and reads end to end.",
+      "type": "papers",
+      "status": "not_started",
+      "owner": "human",
+      "attended": false,
+      "hours": 8,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [
+        {
+          "predecessor": "jn5w539n",
+          "lagHours": 0
+        }
+      ],
+      "start": "2026-11-17T20:00:00Z",
+      "finish": "2026-11-18T20:00:00Z",
+      "lateFinish": "2026-11-18T20:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": {
+        "task": "kvksfbxw",
+        "kind": "dependency"
+      },
+      "critical": true,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 0,
+      "segments": [
+        {
+          "start": "2026-11-17T20:00:00Z",
+          "end": "2026-11-17T22:00:00Z"
+        },
+        {
+          "start": "2026-11-18T14:00:00Z",
+          "end": "2026-11-18T20:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "vzqq7f7r",
+      "kind": "task",
+      "project": "ta3jcmwy",
+      "parent": null,
+      "title": "Make slides",
+      "purpose": "Show the draft's result to the group.",
+      "acceptanceCriteria": "Slides build from the repository.",
+      "type": "talks",
+      "status": "not_started",
+      "owner": "agents",
+      "attended": false,
+      "hours": 6,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [
+        {
+          "predecessor": "wv0fmx0q",
+          "lagHours": 0
+        },
+        {
+          "predecessor": "s45tvwmk",
+          "lagHours": 0
+        }
+      ],
+      "start": "2026-11-18T20:00:00Z",
+      "finish": "2026-11-19T18:00:00Z",
+      "lateFinish": "2026-11-19T18:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": {
+        "task": "s45tvwmk",
+        "kind": "dependency"
+      },
+      "critical": true,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 0,
+      "segments": [
+        {
+          "start": "2026-11-18T20:00:00Z",
+          "end": "2026-11-18T22:00:00Z"
+        },
+        {
+          "start": "2026-11-19T14:00:00Z",
+          "end": "2026-11-19T18:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "wv0fmx0q",
+      "kind": "task",
+      "project": "ta3jcmwy",
+      "parent": null,
+      "title": "Draft talk outline",
+      "purpose": "Decide what the talk claims before slides exist.",
+      "acceptanceCriteria": "Outline in the talk notes.",
+      "type": "talks",
+      "status": "not_started",
+      "owner": "human",
+      "attended": false,
+      "hours": 4,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [],
+      "start": "2026-11-16T14:00:00Z",
+      "finish": "2026-11-16T18:00:00Z",
+      "lateFinish": "2026-11-18T20:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": null,
+      "critical": false,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": true,
+      "percentComplete": 0,
+      "segments": [
+        {
+          "start": "2026-11-16T14:00:00Z",
+          "end": "2026-11-16T18:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "yqkddq13",
+      "kind": "task",
+      "project": "ta3jcmwy",
+      "parent": null,
+      "title": "Talk at group meeting",
+      "purpose": "Name the date the talk is given.",
+      "acceptanceCriteria": "Talk given.",
+      "type": "talks",
+      "status": "not_started",
+      "owner": "human",
+      "attended": false,
+      "hours": 0,
+      "remainingHours": null,
+      "deadline": {
+        "at": "2026-11-20T22:00:00Z",
+        "kind": "hard"
+      },
+      "startNoEarlierThan": null,
+      "dependencies": [
+        {
+          "predecessor": "z4h6m1d6",
+          "lagHours": 0
+        }
+      ],
+      "start": "2026-11-19T21:00:00Z",
+      "finish": "2026-11-19T21:00:00Z",
+      "lateFinish": "2026-11-19T21:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": {
+        "task": "z4h6m1d6",
+        "kind": "dependency"
+      },
+      "critical": true,
+      "late": false,
+      "lateHours": 0,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": true,
+      "ready": false,
+      "percentComplete": 0,
+      "segments": []
+    },
+    {
+      "id": "z4h6m1d6",
+      "kind": "task",
+      "project": "ta3jcmwy",
+      "parent": null,
+      "title": "Rehearse talk",
+      "purpose": "Fit the talk to its slot.",
+      "acceptanceCriteria": "One timed run under 20 minutes.",
+      "type": "talks",
+      "status": "not_started",
+      "owner": "human",
+      "attended": false,
+      "hours": 3,
+      "remainingHours": null,
+      "deadline": null,
+      "startNoEarlierThan": null,
+      "dependencies": [
+        {
+          "predecessor": "vzqq7f7r",
+          "lagHours": 0
+        }
+      ],
+      "start": "2026-11-19T18:00:00Z",
+      "finish": "2026-11-19T21:00:00Z",
+      "lateFinish": "2026-11-19T21:00:00Z",
+      "bindingDeadline": null,
+      "heldUpBy": {
+        "task": "vzqq7f7r",
+        "kind": "dependency"
+      },
+      "critical": true,
+      "late": false,
+      "lateHours": null,
+      "slipped": false,
+      "baselineFinish": null,
+      "milestone": false,
+      "ready": false,
+      "percentComplete": 0,
+      "segments": [
+        {
+          "start": "2026-11-19T18:00:00Z",
+          "end": "2026-11-19T21:00:00Z"
+        }
+      ]
+    }
+  ],
+  "today": [
+    "j8x8j1cf",
+    "qm4gpp99",
+    "wv0fmx0q",
+    "f84kdjss",
+    "kvksfbxw"
+  ],
+  "scheduleSpan": {
+    "start": "2026-11-16T05:00:00Z",
+    "end": "2026-11-23T05:00:00Z"
+  },
+  "fixedBlocks": [],
+  "availability": [
+    {
+      "resource": "agents",
+      "start": "2026-11-16T14:00:00Z",
+      "end": "2026-11-16T22:00:00Z"
+    },
+    {
+      "resource": "human",
+      "start": "2026-11-16T14:00:00Z",
+      "end": "2026-11-16T22:00:00Z"
+    },
+    {
+      "resource": "agents",
+      "start": "2026-11-17T14:00:00Z",
+      "end": "2026-11-17T22:00:00Z"
+    },
+    {
+      "resource": "human",
+      "start": "2026-11-17T14:00:00Z",
+      "end": "2026-11-17T22:00:00Z"
+    },
+    {
+      "resource": "agents",
+      "start": "2026-11-18T14:00:00Z",
+      "end": "2026-11-18T22:00:00Z"
+    },
+    {
+      "resource": "human",
+      "start": "2026-11-18T14:00:00Z",
+      "end": "2026-11-18T22:00:00Z"
+    },
+    {
+      "resource": "agents",
+      "start": "2026-11-19T14:00:00Z",
+      "end": "2026-11-19T22:00:00Z"
+    },
+    {
+      "resource": "human",
+      "start": "2026-11-19T14:00:00Z",
+      "end": "2026-11-19T22:00:00Z"
+    },
+    {
+      "resource": "agents",
+      "start": "2026-11-20T14:00:00Z",
+      "end": "2026-11-20T22:00:00Z"
+    },
+    {
+      "resource": "human",
+      "start": "2026-11-20T14:00:00Z",
+      "end": "2026-11-20T22:00:00Z"
+    }
+  ]
+}

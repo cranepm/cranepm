@@ -1,0 +1,32 @@
+e3vnz0s7  Draft submitted to co-authors
+Project   : 0ga8bnxh  Fixture paper
+Status    : not_started
+Owner     : human
+Type      : papers
+Hours     : 0
+Remaining : none
+To start  : cranepm status e3vnz0s7 in_progress
+
+WHY
+Purpose: Mark the hand-off to co-authors.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Serves: contract-carries. The contract carries the project's schedule and goal
+
+DONE WHEN
+Draft sent.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Wed 2026-11-18 15:00 EST
+Finish                : Wed 2026-11-18 15:00 EST
+Late finish           : Thu 2026-11-19 11:00 EST
+Float                 : 4 h
+Critical              : no
+Ready                 : no
+Deadline              : hard Fri 2026-11-20 17:00 EST
+Binding deadline      : none
+Start no earlier than : none
+
+WAITS ON
+- s45tvwmk  Write draft  [not_started]  finish Wed 2026-11-18 15:00 EST  lag 0 h
+  Purpose: State the result for co-authors and for the talk.
+  Done when: Draft compiles and reads end to end.

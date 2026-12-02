@@ -1,0 +1,25 @@
+PROJECT 0ga8bnxh · Fixture paper · research
+part of: xbsm4k8p
+places: none
+governance: @GOVERNANCE@/fx/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
+state: 25% · 1 done · 7 open · 1 cancelled · finish Thu 2026-11-19
+
+PART OF
+- xbsm4k8p · Fixture work · research
+  part of: (top level)
+  places: none
+  governance: @GOVERNANCE@/data/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
+
+OPEN TASKS
+id          title                          owner   status       finish      serves
+──────────  ─────────────────────────────  ──────  ───────────  ──────────  ────────────────
+24z3375t    Archive analysis data          agents  not_started  2026-11-19  contract-carries
+e3vnz0s7    Draft submitted to co-authors  human   not_started  2026-11-18  contract-carries
+f84kdjss    Collect conference dates       agents  not_started  2026-11-17  contract-carries
+hnc9x8q1    Analysis
+  j8x8j1cf  Run analysis                   agents  in_progress  2026-11-16  contract-carries
+  kvksfbxw  Review analysis                human   not_started  2026-11-17  contract-carries
+qm4gpp99    Order poster tube              agents  not_started  2026-11-16  contract-carries
+s45tvwmk    Write draft                    human   not_started  2026-11-18  contract-carries
+
+--all lists every task, done and cancelled ones included

@@ -1,0 +1,21 @@
+PROJECT ta3jcmwy · Fixture talk · service
+part of: xbsm4k8p
+places: none
+governance: @GOVERNANCE@/tk/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
+state: 0% · 0 done · 4 open · 0 cancelled · finish Thu 2026-11-19
+
+PART OF
+- xbsm4k8p · Fixture work · research
+  part of: (top level)
+  places: none
+  governance: @GOVERNANCE@/data/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
+
+OPEN TASKS
+id        title                  owner   status       finish      serves
+────────  ─────────────────────  ──────  ───────────  ──────────  ──────────
+vzqq7f7r  Make slides            agents  not_started  2026-11-19  talk-given
+wv0fmx0q  Draft talk outline     human   not_started  2026-11-16  talk-given
+yqkddq13  Talk at group meeting  human   not_started  2026-11-19  talk-given
+z4h6m1d6  Rehearse talk          human   not_started  2026-11-19  talk-given
+
+--all lists every task, done and cancelled ones included

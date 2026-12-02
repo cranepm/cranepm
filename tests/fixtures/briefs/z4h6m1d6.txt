@@ -1,0 +1,36 @@
+z4h6m1d6  Rehearse talk
+Project   : ta3jcmwy  Fixture talk
+Status    : not_started
+Owner     : human
+Type      : talks
+Hours     : 3
+Remaining : none
+To start  : cranepm status z4h6m1d6 in_progress
+
+WHY
+Purpose: Fit the talk to its slot.
+Goal (ta3jcmwy): Present the paper's result at the group meeting, so the contract carries a dependency between projects.
+Serves: talk-given. The talk is given at the group meeting
+
+DONE WHEN
+One timed run under 20 minutes.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Thu 2026-11-19 13:00 EST
+Finish                : Thu 2026-11-19 16:00 EST
+Late finish           : Thu 2026-11-19 16:00 EST
+Float                 : 0 h
+Critical              : yes
+Ready                 : no
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none
+
+WAITS ON
+- vzqq7f7r  Make slides  [not_started]  finish Thu 2026-11-19 13:00 EST  lag 0 h
+  Purpose: Show the draft's result to the group.
+  Done when: Slides build from the repository.
+
+WAITED ON BY
+- yqkddq13  Talk at group meeting  [not_started]  start Thu 2026-11-19 16:00 EST  lag 0 h
+  Purpose: Name the date the talk is given.

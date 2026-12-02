@@ -1,0 +1,62 @@
+#!/bin/sh
+# cranepm fast tier: the checks every commit passes, in seconds, run on what the commit holds, the
+# staged files, never the working tree. `make hooks` installs this file as the repository's
+# pre-commit hook and `make fast` runs it by hand. It mirrors the data home's pre-commit hook
+# (src/cranepm/cli/hook.py): the staged content is checked, and any problem refuses the commit with a
+# nonzero exit.
+#
+# - layer contracts: lint-imports
+# - types: mypy, strict on domain and engine
+# - scans: the vocabulary, no user data and no user value, no clock read in engine or domain, and the
+#   brand (each brand string as brand/README.md states it, and the old name nowhere it is not allowed)
+# - each executable in hooks/local/, a clone's own checks where it has any, run
+#   with the snapshot of the commit and its index; any output or a nonzero exit refuses the commit
+set -u
+started=$(date +%s)
+top=$(git rev-parse --show-toplevel) || exit 1
+cd "$top" || exit 1
+
+# The cranepm environment's tools, found through conda as the Makefile's RUN finds them.
+bin=$(conda run -n cranepm python -c 'import os, sys; print(os.path.dirname(sys.executable))') || {
+  echo "fast tier: the cranepm conda environment was not found (make env creates it)" >&2; exit 1; }
+PATH=$bin:$PATH
+
+# The snapshot: the index as the commit will record it (git sets GIT_INDEX_FILE for a partial commit).
+index=${GIT_INDEX_FILE:-$(git rev-parse --git-path index)}
+case $index in /*) ;; *) index=$top/$index ;; esac
+gitdir=$(cd "$(git rev-parse --git-dir)" && pwd -P)
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+work=$(cd "$work" && pwd -P)
+snap=$work/tree
+GIT_INDEX_FILE=$index git checkout-index -a --prefix="$snap/" || exit 1
+
+failed=0
+fail() { failed=1; printf 'fast tier: %s\n' "$1" >&2; [ -n "${2:-}" ] && printf '%s\n' "$2" >&2; return 0; }
+check() {
+  name=$1; shift
+  out=$(cd "$snap" && "$@" 2>&1) || fail "$name failed" "$out"
+}
+
+check "layer contracts (lint-imports)" env PYTHONPATH="$snap/src" lint-imports
+check "types (mypy)" env PYTHONPATH="$snap/src" mypy --cache-dir "$gitdir/fast-tier-mypy-cache"
+check "scans (vocabulary, user data, user values, clock, brand) and the store and contract guards" \
+  env GIT_DIR="$gitdir" GIT_WORK_TREE="$snap" GIT_INDEX_FILE="$index" PYTHONPATH="$snap/src" \
+  pytest -q -p no:cacheprovider -p no:xdist \
+  tests/test_vocabulary.py tests/test_no_user_data.py tests/test_no_user_values.py tests/test_purity.py tests/test_brand.py tests/store tests/contract --ignore=tests/contract/test_generated_models.py
+
+locals=0
+for extra in "$top"/hooks/local/*; do
+  [ -f "$extra" ] && [ -x "$extra" ] || continue
+  locals=$((locals + 1))
+  out=$(GIT_INDEX_FILE=$index sh "$extra" "$snap" "$index" "$work" 2>&1)
+  status=$?
+  [ $status -eq 0 ] && [ -z "$out" ] || fail "$(basename "$extra") (hooks/local) failed" "$out"
+done
+
+seconds=$(( $(date +%s) - started ))
+if [ $failed -ne 0 ]; then
+  echo "fast tier: the commit is refused (${seconds} s)" >&2
+  exit 1
+fi
+echo "fast tier passed in ${seconds} s: layer contracts, types, 5 scans, $locals local check(s)" >&2

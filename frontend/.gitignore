@@ -1,0 +1,8 @@
+node_modules
+coverage
+.vitest
+.DS_Store
+*storybook.log
+storybook-static
+test-results/
+public/dashboard-data.json

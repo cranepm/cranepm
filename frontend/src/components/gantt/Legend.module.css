@@ -1,0 +1,60 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 4px 8px;
+}
+
+.toggle {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 24px;
+  height: 14px;
+}
+
+.arrowSwatch {
+  display: inline-block;
+  width: 24px;
+}
+
+.dualDashSwatch {
+  display: inline-block;
+}
+
+.todaySwatch {
+  display: inline-block;
+}
+
+.milestoneSwatch {
+  display: inline-block;
+}
+
+.label {
+  font-size: 9px;
+  color: var(--text-secondary);
+}

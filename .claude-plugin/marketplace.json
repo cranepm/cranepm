@@ -1,0 +1,11 @@
+{
+  "name": "cranepm",
+  "owner": {"name": "CranePM"},
+  "plugins": [
+    {
+      "name": "cranepm",
+      "source": "./method",
+      "description": "CranePM's working method in Claude Code: the working principles in every session of an onboarded project, and the /governance and /trace-decision skills."
+    }
+  ]
+}

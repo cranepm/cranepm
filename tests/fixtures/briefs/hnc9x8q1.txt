@@ -1,0 +1,19 @@
+hnc9x8q1  Analysis  (group)
+Project : 0ga8bnxh  Fixture paper
+Status  : in_progress
+Hours   : 16
+
+WHY
+Purpose: Turn the sources into the result the draft reports.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start       : Fri 2026-11-13 09:00 EST
+Finish      : Tue 2026-11-17 15:00 EST
+Late finish : Tue 2026-11-17 15:00 EST
+Critical    : yes
+Ready       : no
+
+CHILDREN
+- j8x8j1cf  Run analysis  [in_progress]  Fri 2026-11-13 09:00 EST to Mon 2026-11-16 13:00 EST
+- kvksfbxw  Review analysis  [not_started]  Mon 2026-11-16 15:00 EST to Tue 2026-11-17 15:00 EST

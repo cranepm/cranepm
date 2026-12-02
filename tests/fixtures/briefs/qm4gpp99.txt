@@ -1,0 +1,27 @@
+qm4gpp99  Order poster tube
+Project   : 0ga8bnxh  Fixture paper
+Status    : not_started
+Owner     : agents
+Type      : paperwork
+Hours     : 1
+Remaining : none
+To start  : cranepm status qm4gpp99 in_progress
+
+WHY
+Purpose: Have a tube ready for the poster.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Serves: contract-carries. The contract carries the project's schedule and goal
+
+DONE WHEN
+Order placed.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Mon 2026-11-16 09:00 EST
+Finish                : Mon 2026-11-16 10:00 EST
+Late finish           : Thu 2026-11-19 11:00 EST
+Float                 : 25 h
+Critical              : no
+Ready                 : yes
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none

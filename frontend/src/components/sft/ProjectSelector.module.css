@@ -1,0 +1,4 @@
+/* Placeholder color cannot be set via inline styles */
+.searchInput::placeholder {
+  color: var(--text-muted);
+}

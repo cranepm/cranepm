@@ -1,0 +1,37 @@
+s45tvwmk  Write draft
+Project   : 0ga8bnxh  Fixture paper
+Status    : not_started
+Owner     : human
+Type      : papers
+Hours     : 8
+Remaining : none
+To start  : cranepm status s45tvwmk in_progress
+
+WHY
+Purpose: State the result for co-authors and for the talk.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Serves: contract-carries. The contract carries the project's schedule and goal
+
+DONE WHEN
+Draft compiles and reads end to end.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Tue 2026-11-17 15:00 EST
+Finish                : Wed 2026-11-18 15:00 EST
+Late finish           : Wed 2026-11-18 15:00 EST
+Float                 : 0 h
+Critical              : yes
+Ready                 : no
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none
+
+WAITS ON
+- jn5w539n  Alternative analysis  [cancelled]  finish none  lag 0 h
+  Passes through to: kvksfbxw
+
+WAITED ON BY
+- e3vnz0s7  Draft submitted to co-authors  [not_started]  start Wed 2026-11-18 15:00 EST  lag 0 h
+  Purpose: Mark the hand-off to co-authors.
+- vzqq7f7r  Make slides  [not_started]  start Wed 2026-11-18 15:00 EST  lag 0 h
+  Purpose: Show the draft's result to the group.

@@ -1,0 +1,30 @@
+d370knsv  Gather sources
+Project   : 0ga8bnxh  Fixture paper
+Status    : done
+Owner     : human
+Type      : papers
+Hours     : 8
+Remaining : none
+
+WHY
+Purpose: Collect the observations the analysis needs.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Serves: none
+
+DONE WHEN
+Sources listed in the project notes.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Thu 2026-11-12 09:00 EST
+Finish                : Thu 2026-11-12 17:00 EST
+Late finish           : none
+Float                 : none
+Critical              : no
+Ready                 : no
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none
+
+WAITED ON BY
+- j8x8j1cf  Run analysis  [in_progress]  start Fri 2026-11-13 09:00 EST  lag 0 h
+  Purpose: Produce the figures from the gathered sources.

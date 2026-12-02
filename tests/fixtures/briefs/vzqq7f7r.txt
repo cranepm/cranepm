@@ -1,0 +1,39 @@
+vzqq7f7r  Make slides
+Project   : ta3jcmwy  Fixture talk
+Status    : not_started
+Owner     : agents
+Type      : talks
+Hours     : 6
+Remaining : none
+To start  : cranepm status vzqq7f7r in_progress
+
+WHY
+Purpose: Show the draft's result to the group.
+Goal (ta3jcmwy): Present the paper's result at the group meeting, so the contract carries a dependency between projects.
+Serves: talk-given. The talk is given at the group meeting
+
+DONE WHEN
+Slides build from the repository.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Wed 2026-11-18 15:00 EST
+Finish                : Thu 2026-11-19 13:00 EST
+Late finish           : Thu 2026-11-19 13:00 EST
+Float                 : 0 h
+Critical              : yes
+Ready                 : no
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none
+
+WAITS ON
+- s45tvwmk  Write draft  [not_started]  finish Wed 2026-11-18 15:00 EST  lag 0 h
+  Purpose: State the result for co-authors and for the talk.
+  Done when: Draft compiles and reads end to end.
+- wv0fmx0q  Draft talk outline  [not_started]  finish Mon 2026-11-16 13:00 EST  lag 0 h
+  Purpose: Decide what the talk claims before slides exist.
+  Done when: Outline in the talk notes.
+
+WAITED ON BY
+- z4h6m1d6  Rehearse talk  [not_started]  start Thu 2026-11-19 13:00 EST  lag 0 h
+  Purpose: Fit the talk to its slot.

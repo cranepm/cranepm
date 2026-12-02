@@ -1,0 +1,127 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cranepm"
+version = "2026.12.2.1"
+description = "Purpose-driven project management and execution"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "B. L. Alterman", email = "blaltermanphd@gmail.com" }]
+maintainers = [{ name = "B. L. Alterman", email = "blaltermanphd@gmail.com" }]
+dependencies = [
+  "pydantic>=2",
+  "python-dateutil>=2.9",
+  "pyjobshop==0.0.9",
+  "ortools==9.15.6755",
+]
+
+[project.urls]
+Documentation = "https://docs.cranepm.org"
+
+[project.optional-dependencies]
+dev = [
+  "pytest",
+  "pytest-xdist",
+  "hypothesis",
+  "jsonschema",
+  "mypy",
+  "import-linter",
+  "mutmut",
+  "datamodel-code-generator",
+  "types-python-dateutil",
+  # make package: pypa's build makes the sdist, and the wheel from it.
+  "build",
+  # brand/wordmark.py: HarfBuzz sets the wordmark; fontTools, with brotli, reads the woff2 face.
+  "uharfbuzz",
+  "fonttools[woff]",
+]
+docs = [
+  "sphinx",
+  "myst-parser",
+  "sphinx-argparse",
+  "sphinx-rtd-theme",
+  # manual/conf.py: the browser draws the mermaid charts.
+  "sphinxcontrib-mermaid",
+]
+
+[project.scripts]
+cranepm = "cranepm.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cranepm"]
+
+# The built dashboard, src/cranepm/dashboard, is git-ignored: the build hook (hatch_build.py) puts it in the
+# wheel and the sdist, and fails their build when it is missing; an editable install needs none.
+[tool.hatch.build.hooks.custom]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "LICENSE", "README.md", "hatch_build.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "release"]
+addopts = "-q"
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "src"
+packages = ["cranepm.domain", "cranepm.engine"]
+
+[[tool.mypy.overrides]]
+# PyJobShop ships no type markers; the engine's translation is the one place that reads it.
+module = ["pyjobshop", "pyjobshop.*"]
+ignore_missing_imports = true
+
+[tool.mutmut]
+# The whole package is copied so the engine's imports of domain resolve inside mutants/;
+# only the engine is mutated (plan W4).
+source_paths = ["src/"]
+only_mutate = ["src/cranepm/engine/*"]
+# Workers fork from a fork server that has imported the tests but run none, so no worker inherits a
+# process that has already solved with OR-Tools CP-SAT; `make mutate` also sets macOS's
+# OBJC_DISABLE_INITIALIZE_FORK_SAFETY, without which a forked worker importing numpy aborts. Forked from
+# mutmut's main process instead, three runs of one engine reported 25, 89 and 0 survivors.
+process_isolation = "forkserver"
+also_copy = ["contract/"]
+# The suites that exercise the engine in-process. The CLI subprocess and tool-running tests
+# (the CLI, import layers, mypy, model generation) run the installed package or a tool,
+# not the mutants, so they cannot kill a mutant.
+pytest_add_cli_args_test_selection = [
+  "tests/engine", "tests/acceptance", "tests/oracle", "tests/property",
+  "tests/contract/test_export_contract.py",
+]
+
+[tool.importlinter]
+root_package = "cranepm"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: cli above export, export above engine and store, both above domain"
+type = "layers"
+layers = [
+  "cranepm.cli",
+  "cranepm.export",
+  "cranepm.engine | cranepm.store",
+  "cranepm.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Engine and domain read no files, network or clock"
+type = "forbidden"
+source_modules = ["cranepm.engine", "cranepm.domain"]
+forbidden_modules = [
+  "os",
+  "pathlib",
+  "io",
+  "sqlite3",
+  "socket",
+  "urllib",
+  "http",
+  "time",
+  "zoneinfo",
+  "cranepm.store",
+  "cranepm.export",
+  "cranepm.cli",
+]

@@ -1,0 +1,42 @@
+name: Bug report
+description: CranePM did something other than what its manual or its help says.
+labels: [bug]
+body:
+  - type: textarea
+    id: ran
+    attributes:
+      label: What you ran
+      description: The commands, in order, or what you did in the dashboard. Leave out anything private from your plan.
+      render: sh
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What CranePM printed or showed, with any error whole.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What you expected instead, and where the manual or the help says so, if it does.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CranePM's version
+      description: "What `cranepm --version` prints."
+      placeholder: cranepm 2026.12.1.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      description: The operating system and its version, and the Python CranePM runs on.
+      placeholder: macOS 15.2, Python 3.13
+    validations:
+      required: true

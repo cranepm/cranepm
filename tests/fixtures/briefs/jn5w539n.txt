@@ -1,0 +1,35 @@
+jn5w539n  Alternative analysis
+Project   : 0ga8bnxh  Fixture paper
+Status    : cancelled
+Owner     : human
+Type      : analysis
+Hours     : 6
+Remaining : none
+
+WHY
+Purpose: A second method, set aside.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Serves: none
+
+DONE WHEN
+Not pursued.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : none
+Finish                : none
+Late finish           : none
+Float                 : none
+Critical              : no
+Ready                 : no
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none
+
+WAITS ON
+- kvksfbxw  Review analysis  [not_started]  finish Tue 2026-11-17 15:00 EST  lag 0 h
+  Purpose: Check the agent's figures before they enter the draft.
+  Done when: Review notes resolved.
+
+WAITED ON BY
+- s45tvwmk  Write draft  [not_started]  start Tue 2026-11-17 15:00 EST  lag 0 h
+  Purpose: State the result for co-authors and for the talk.

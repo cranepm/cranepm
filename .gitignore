@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.hypothesis/
+.import_linter_cache/
+mutants/
+.mutmut-cache
+*.db
+manual/_build/
+# The dashboard's build (npm run build) and the package's (make package); neither is a source.
+src/cranepm/dashboard/
+/dist/

@@ -1,0 +1,16 @@
+# Read the Docs builds CranePM's manual from manual/ in cranepm/cranepm.
+version: 2
+build:
+  os: ubuntu-24.04
+  tools:
+    python: "3.12"
+  jobs:
+    # The manual needs the docs extra and the package, whose command-line parser the commands page reads,
+    # but not the built views, which a checkout lacks: an editable install, as environment.yml's, builds
+    # none (hatch_build.py). Overriding the install step leaves pip to upgrade here.
+    install:
+      - python -m pip install --upgrade pip
+      - python -m pip install --editable ".[docs]"
+sphinx:
+  configuration: manual/conf.py
+  fail_on_warning: true

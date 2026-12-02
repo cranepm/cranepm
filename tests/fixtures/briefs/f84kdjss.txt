@@ -1,0 +1,27 @@
+f84kdjss  Collect conference dates
+Project   : 0ga8bnxh  Fixture paper
+Status    : not_started
+Owner     : agents
+Type      : documentation
+Hours     : 3
+Remaining : none
+To start  : cranepm status f84kdjss in_progress
+
+WHY
+Purpose: Know which meetings the result can go to.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Serves: contract-carries. The contract carries the project's schedule and goal
+
+DONE WHEN
+Dates listed.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Mon 2026-11-16 15:00 EST
+Finish                : Tue 2026-11-17 10:00 EST
+Late finish           : Mon 2026-11-16 17:00 EST
+Float                 : -1 h
+Critical              : yes
+Ready                 : no
+Deadline              : soft Mon 2026-11-16 17:00 EST
+Binding deadline      : f84kdjss  Collect conference dates  soft Mon 2026-11-16 17:00 EST
+Start no earlier than : Mon 2026-11-16 15:00 EST

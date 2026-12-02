@@ -1,0 +1,37 @@
+j8x8j1cf  Run analysis
+Project   : 0ga8bnxh  Fixture paper
+Status    : in_progress
+Owner     : agents
+Type      : code
+Hours     : 8
+Remaining : 4
+Parent    : hnc9x8q1  Analysis
+
+WHY
+Purpose: Produce the figures from the gathered sources.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Serves: contract-carries. The contract carries the project's schedule and goal
+Parent purpose (hnc9x8q1): Turn the sources into the result the draft reports.
+
+DONE WHEN
+Figures committed.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Fri 2026-11-13 09:00 EST
+Finish                : Mon 2026-11-16 13:00 EST
+Late finish           : Mon 2026-11-16 13:00 EST
+Float                 : 0 h
+Critical              : yes
+Ready                 : no
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none
+
+WAITS ON
+- d370knsv  Gather sources  [done]  finish Thu 2026-11-12 17:00 EST  lag 0 h
+  Purpose: Collect the observations the analysis needs.
+  Done when: Sources listed in the project notes.
+
+WAITED ON BY
+- kvksfbxw  Review analysis  [not_started]  start Mon 2026-11-16 15:00 EST  lag 2 h
+  Purpose: Check the agent's figures before they enter the draft.

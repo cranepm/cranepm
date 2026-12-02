@@ -1,0 +1,69 @@
+# The checks every pull request to CranePM's repository passes before review (CONTRIBUTING.md):
+# each commit in the convention's form and signed off (`make commits`), and the full tier (`make full`) on
+# Ubuntu and macOS by every supported Python, from requires-python's floor to the development environment's.
+# Windows is not run (CONTRIBUTING.md's platform notes).
+# Each runs as a make target, so a contributor runs the same checks on their own machine first. Each job runs
+# only in cranepm/cranepm, so a fork's own Actions run none (tests/test_workflows.py holds the condition and
+# the matrix).
+name: checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  commits:
+    name: commit form and sign-off
+    runs-on: ubuntu-latest
+    if: github.repository == 'cranepm/cranepm'
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          environment-file: environment.yml
+          activate-environment: cranepm
+      - run: make commits RANGE=${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+
+  full:
+    name: make full
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.12", "3.13", "3.14"]
+    runs-on: ${{ matrix.os }}
+    if: github.repository == 'cranepm/cranepm'
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          environment-file: environment.yml
+          activate-environment: cranepm
+          python-version: ${{ matrix.python }}
+      - name: the environment runs the matrix's Python
+        run: conda run -n cranepm python -c 'import sys; v = "%d.%d" % sys.version_info[:2]; print("python", v); sys.exit(v != "${{ matrix.python }}")'
+      - name: the tests' git identity
+        run: |
+          git config --global user.name "CranePM checks"
+          git config --global user.email "checks@users.noreply.github.com"
+      - name: the frontend's packages, and the browser its story tests and browser tests run in
+        run: |
+          echo "node $(node --version) from $(command -v node)"
+          cd frontend && npm ci && npx playwright install --with-deps chromium
+      - run: make full

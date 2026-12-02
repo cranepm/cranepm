@@ -1,0 +1,31 @@
+wv0fmx0q  Draft talk outline
+Project   : ta3jcmwy  Fixture talk
+Status    : not_started
+Owner     : human
+Type      : talks
+Hours     : 4
+Remaining : none
+To start  : cranepm status wv0fmx0q in_progress
+
+WHY
+Purpose: Decide what the talk claims before slides exist.
+Goal (ta3jcmwy): Present the paper's result at the group meeting, so the contract carries a dependency between projects.
+Serves: talk-given. The talk is given at the group meeting
+
+DONE WHEN
+Outline in the talk notes.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Mon 2026-11-16 09:00 EST
+Finish                : Mon 2026-11-16 13:00 EST
+Late finish           : Wed 2026-11-18 15:00 EST
+Float                 : 18 h
+Critical              : no
+Ready                 : yes
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none
+
+WAITED ON BY
+- vzqq7f7r  Make slides  [not_started]  start Wed 2026-11-18 15:00 EST  lag 0 h
+  Purpose: Show the draft's result to the group.

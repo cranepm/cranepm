@@ -1,0 +1,40 @@
+kvksfbxw  Review analysis
+Project   : 0ga8bnxh  Fixture paper
+Status    : not_started
+Owner     : human
+Type      : analysis
+Hours     : 8
+Remaining : none
+To start  : cranepm status kvksfbxw in_progress
+Parent    : hnc9x8q1  Analysis
+
+WHY
+Purpose: Check the agent's figures before they enter the draft.
+Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Serves: contract-carries. The contract carries the project's schedule and goal
+Parent purpose (hnc9x8q1): Turn the sources into the result the draft reports.
+
+DONE WHEN
+Review notes resolved.
+
+WHEN (data date Mon 2026-11-16 09:00 EST)
+Start                 : Mon 2026-11-16 15:00 EST
+Finish                : Tue 2026-11-17 15:00 EST
+Late finish           : Tue 2026-11-17 15:00 EST
+Float                 : 0 h
+Critical              : yes
+Ready                 : no
+Deadline              : none
+Binding deadline      : none
+Start no earlier than : none
+
+WAITS ON
+- j8x8j1cf  Run analysis  [in_progress]  finish Mon 2026-11-16 13:00 EST  lag 2 h
+  Purpose: Produce the figures from the gathered sources.
+  Done when: Figures committed.
+
+WAITED ON BY
+- 24z3375t  Archive analysis data  [not_started]  start Tue 2026-11-17 15:00 EST  lag 0 h
+  Purpose: Keep the figures reproducible after the draft.
+- jn5w539n  Alternative analysis  [cancelled]  start none  lag 0 h
+  Passes through to: s45tvwmk
