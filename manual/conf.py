@@ -14,6 +14,8 @@ html_theme = "sphinx_rtd_theme"
 html_logo = "../brand/svg/horizontal-dark.svg"
 html_favicon = "../brand/icons/favicon.ico"
 _root = Path(__file__).parents[1]
+# The footer's copyright, from the LICENSE's copyright line, the one home of its holder and year.
+copyright = re.search(r"^Copyright \(c\) (.+)$", (_root / "LICENSE").read_text(), re.M).group(1)
 # The brand colours by name, from the brand guide's Colours table, their one home.
 _colours = dict(re.findall(r"^\| (\w[\w ]*) \| `(#[0-9A-Fa-f]{6})` \|", (_root / "brand" / "README.md").read_text(), re.M))
 html_theme_options = {"logo_only": True, "style_nav_header_background": _colours["Navy"]}

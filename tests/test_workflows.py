@@ -5,7 +5,10 @@ classifiers name the Pythons the checks run.
 A fork with Actions enabled would run a job that has no condition, so each job's `if:` is exactly GUARD,
 the repository's name, or GUARD and the one event the job runs on (EVENT_ONLY), and nothing else. The
 supported Pythons run from the floor of requires-python (pyproject.toml) to the Python of the
-development environment (environment.yml), so the matrix follows either when it moves. Public main changes
+development environment (environment.yml), so the matrix follows either when it moves. Each cell's environment
+is environment.yml as setup-miniconda's python-version patches it (SETUP, whose patch replaces each python spec
+that PYTHON_SPEC matches with the matrix's), so environment.yml holds one python spec, and each cell's patched
+environment names its own Python alone (environment_problems). Public main changes
 only by release commits, so its pushes run the full tier and show each release's status (TRIGGERS); the commit
 form is a contributor's, checked on pull requests alone (COMMITS_ONLY); and each push to main is its own
 concurrency group, so a later release never cancels an earlier one's run. The package names each Python of
@@ -27,8 +30,12 @@ CHECKS = WORKFLOWS / "checks.yml"
 GUARD = "github.repository == 'cranepm/cranepm'"
 # A job that runs on only one of its workflow's events: the guard, and that event, nothing more.
 EVENT_ONLY = re.compile(re.escape(GUARD) + r" && github\.event_name == '[a-z_]+'")
-SYSTEMS = ["ubuntu-latest", "macos-latest"]  # no Windows job (CONTRIBUTING.md's platform notes)
-SETUP = "conda-incubator/setup-miniconda@v3"
+# Ubuntu named, as the newest its Playwright has a chromium for; no Windows job (CONTRIBUTING.md's platform notes)
+SYSTEMS = ["ubuntu-24.04", "macos-latest"]
+# v4 is the first whose python-version patch replaces the environment file's python spec (its commit c1f73e58d);
+# v3 appended a second one, which no environment solves.
+SETUP = "conda-incubator/setup-miniconda@v4"
+PYTHON_SPEC = re.compile(r"^(.*::)?python($|[\s=<>!|])", re.I)  # setup-miniconda v4's, src/constants.ts
 TRIGGERS = {"pull_request": None, "push": {"branches": ["main"]}}
 COMMITS_ONLY = f"{GUARD} && github.event_name == 'pull_request'"
 PYTHON_CLASSIFIER = re.compile(r"Programming Language :: Python :: (3\.\d+)")
@@ -84,6 +91,31 @@ def matrix_problems(text: str) -> list[str]:
     return found
 
 
+def patched(dependencies: list[Any], python: str) -> list[Any]:
+    """environment.yml's dependencies as SETUP's python-version patches them: each python spec replaced by
+    `python=<python>`, which is appended when there is none."""
+    found = [d for d in dependencies if isinstance(d, str) and PYTHON_SPEC.match(d)]
+    kept = [f"python={python}" if d in found else d for d in dependencies]
+    return kept if found else [*kept, f"python={python}"]
+
+
+def environment_problems(environment: str, checks: str) -> list[str]:
+    """Each Python of the checks' matrix against environment.yml as SETUP patches it for that Python."""
+    found = []
+    flow = yaml.safe_load(checks).get("jobs") or {}
+    used = [s["uses"] for job in flow.values() for s in job.get("steps", [])
+            if str(s.get("uses", "")).startswith("conda-incubator/setup-miniconda@")]
+    if not used or set(used) != {SETUP}:
+        found.append(f"the environments are made by {used}, not {SETUP}")
+    dependencies = yaml.safe_load(environment)["dependencies"]
+    matrix = flow.get("full", {}).get("strategy", {}).get("matrix", {}).get("python", [])
+    for python in matrix:
+        specs = [d for d in patched(dependencies, python) if isinstance(d, str) and PYTHON_SPEC.match(d)]
+        if specs != [f"python={python}"]:
+            found.append(f"the {python} cell's environment asks for {specs}")
+    return found
+
+
 def classifier_problems(pyproject: str, checks: str) -> list[str]:
     """The package's Python classifiers against the Pythons of the checks' matrix."""
     classifiers = tomllib.loads(pyproject)["project"].get("classifiers", [])
@@ -121,6 +153,12 @@ def test_the_checks_run_every_supported_python() -> None:
     assert matrix_problems(CHECKS.read_text()) == []
 
 
+def test_each_cell_gets_the_matrix_python_from_environment_yml() -> None:
+    environment = (ROOT / "environment.yml").read_text()
+    assert "python=3.14" in environment  # the positive control: the development environment's pin is read
+    assert environment_problems(environment, CHECKS.read_text()) == []
+
+
 def test_the_classifiers_name_each_python_the_checks_run() -> None:
     pyproject = (ROOT / "pyproject.toml").read_text()
     assert "Programming Language :: Python :: 3.12" in pyproject  # the positive control: the classifiers are read
@@ -153,7 +191,8 @@ def test_a_planted_unguarded_job_is_found(workflow: str, plant: str) -> None:
 
 MATRIX = {
     "a Python dropped": ('        python: ["3.12", "3.13", "3.14"]\n', '        python: ["3.12", "3.14"]\n'),
-    "macOS dropped": ("        os: [ubuntu-latest, macos-latest]\n", "        os: [ubuntu-latest]\n"),
+    "macOS dropped": ("        os: [ubuntu-24.04, macos-latest]\n", "        os: [ubuntu-24.04]\n"),
+    "Ubuntu unnamed": ("        os: [ubuntu-24.04, macos-latest]\n", "        os: [ubuntu-latest, macos-latest]\n"),
     "fail-fast": ("      fail-fast: false\n", ""),
     "the environment's own Python": ("          python-version: ${{ matrix.python }}\n", ""),
     "no version check": ("sys.version_info", "sys.platform"),
@@ -183,6 +222,22 @@ def test_a_planted_trigger_fault_is_found(plant: str) -> None:
     text = CHECKS.read_text()
     assert old in text
     assert trigger_problems(text.replace(old, new, 1)) != []
+
+
+ENVIRONMENT = {
+    "the setup whose patch appends": ("checks.yml", f"      - uses: {SETUP}\n",
+                                      "      - uses: conda-incubator/setup-miniconda@v3\n"),
+    "a second python spec": ("environment.yml", "  - python=3.14\n", "  - python=3.14\n  - python>=3.12\n"),
+}
+
+
+@pytest.mark.parametrize("plant", ENVIRONMENT)
+def test_a_planted_environment_fault_is_found(plant: str) -> None:
+    where, old, new = ENVIRONMENT[plant]
+    texts = {"environment.yml": (ROOT / "environment.yml").read_text(), "checks.yml": CHECKS.read_text()}
+    assert old in texts[where]
+    texts[where] = texts[where].replace(old, new, 1)
+    assert environment_problems(texts["environment.yml"], texts["checks.yml"]) != []
 
 
 CLASSIFIERS = {

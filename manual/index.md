@@ -32,6 +32,7 @@ contribute
 
 ## Cite CranePM
 
-If you use CranePM in your work, cite the release you used as
-[CITATION.cff](https://github.com/cranepm/cranepm/blob/main/CITATION.cff) gives it. On GitHub,
-"Cite this repository" in the repository's sidebar gives it as APA or BibTeX.
+```{include} ../README.md
+:start-after: <!-- The manual includes the citation text from here to its end (manual/index.md). -->
+:end-before: <!-- The citation text the manual includes ends here. -->
+```

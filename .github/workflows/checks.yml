@@ -1,6 +1,10 @@
 # The checks every pull request to CranePM's repository passes before review (CONTRIBUTING.md):
 # each commit in the convention's form and signed off (`make commits`), and the full tier (`make full`) on
 # Ubuntu and macOS by every supported Python, from requires-python's floor to the development environment's.
+# Each cell's environment is environment.yml with its python pin replaced by the matrix's Python, as
+# setup-miniconda's python-version patches an environment file; v4 replaces the pin, where v3 appended a
+# second one that no solver can meet. Ubuntu is named, 24.04, the newest Ubuntu the frontend's Playwright
+# has a chromium for; ubuntu-latest moves to releases it does not yet support.
 # Windows is not run (CONTRIBUTING.md's platform notes).
 # The full tier also runs on each push to main, whose commits are releases, so each release shows its checks
 # and the README's badge their status; the commit form is a contributor's, so it is checked on pull requests
@@ -34,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: conda-incubator/setup-miniconda@v3
+      - uses: conda-incubator/setup-miniconda@v4
         with:
           miniforge-version: latest
           environment-file: environment.yml
@@ -46,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-24.04, macos-latest]
         python: ["3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     if: github.repository == 'cranepm/cranepm'
@@ -55,7 +59,7 @@ jobs:
         shell: bash -el {0}
     steps:
       - uses: actions/checkout@v4
-      - uses: conda-incubator/setup-miniconda@v3
+      - uses: conda-incubator/setup-miniconda@v4
         with:
           miniforge-version: latest
           environment-file: environment.yml

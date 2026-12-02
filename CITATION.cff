@@ -1,9 +1,9 @@
 cff-version: 1.2.0
-message: "If you use CranePM in your work, please cite the release you used, as this file gives it."
+message: "If you use CranePM in your work, please cite it by the DOI this file gives, which names each release Zenodo archives, with the version you used."
 title: CranePM
 abstract: "Purpose-driven project management and execution"
 type: software
-version: "2026.12.2.2"
+version: "2026.12.2.3"
 authors:
   - family-names: Alterman
     given-names: B. L.
@@ -11,4 +11,9 @@ authors:
     orcid: "https://orcid.org/0000-0001-6673-3432"
 repository-code: "https://github.com/cranepm/cranepm"
 url: "https://docs.cranepm.org"
+doi: 10.5281/zenodo.24761366
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24761366
+    description: "The concept DOI on Zenodo, which names each release of CranePM that Zenodo archives and resolves to the newest."
 license: BSD-3-Clause

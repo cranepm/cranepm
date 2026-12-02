@@ -5,6 +5,28 @@ Every release of CranePM is listed here, newest first, in the form of
 the Nth release of that day, as [SECURITY.md](SECURITY.md) says. The section of each release is its
 GitHub Release's notes.
 
+## [2026.12.2.3] - 2026-12-02
+
+### Added
+
+- **A DOI to cite.** Zenodo archives each release of CranePM from now on, under one DOI that names
+  them all. The README and the manual cite CranePM by it, with its badge, and CITATION.cff gives it,
+  so GitHub's "Cite this repository" does too.
+- **Pictures of the views.** The manual's page on the dashboard's views shows a picture of each of the
+  five, drawn from `cranepm example`'s plan, the Tasks view with one task's detail open.
+
+### Fixed
+
+- **The checks on every Python and on Ubuntu.** The checks give each Python they name, 3.12, 3.13 and
+  3.14, an environment that installs, and run on Ubuntu 24.04, where the browser the tests use
+  installs. Their first run, on 2026.12.2.2, failed on both.
+- **The manual's footer.** Every page of the manual ends in its copyright, with the holder and year
+  the LICENSE gives, where it ended "© Copyright .".
+- **What the schedule promises for hard deadlines.** The README and the spec say what holds: the
+  scheduler puts meeting hard deadlines first and searches within a fixed amount of work, and when it
+  finds no schedule that meets them all, it still gives one and reports each miss. They no longer say
+  that a deadline it misses cannot be met.
+
 ## [2026.12.2.2] - 2026-12-02
 
 ### Changed

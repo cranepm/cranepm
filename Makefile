@@ -16,7 +16,7 @@ CODEGEN := datamodel-codegen --input-file-type jsonschema \
   --output-model-type pydantic_v2.BaseModel --target-python-version 3.12 --disable-timestamp \
   --use-annotated --field-constraints --use-standard-collections --use-union-operator --formatters black isort
 
-.PHONY: help env setup hooks fast full commits frontend e2e dashboard package clean-install check test deep lint types mutate models manual brand fixture showcase-baseline example benchmark-quality benchmark-scale
+.PHONY: help env setup hooks fast full commits frontend e2e dashboard package clean-install check test deep lint types mutate models screenshots manual brandfixture showcase-baseline example benchmark-quality benchmark-scale
 
 help: ## List the commands
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -95,7 +95,19 @@ models: ## Generate the models: the export's Pydantic models and the frontend's 
 	  --custom-file-header-path src/cranepm/cli/node_models.header --output $(NODE_MODELS_OUT)
 	cd frontend && $(NPM) run --silent types
 
-manual: ## Build the manual (manual/, published on Read the Docs) afresh into manual/_build, failing on any warning
+# The manual's pictures of the views (frontend/tests/screenshots, Playwright), drawn from `cranepm example`'s plan at
+# pinned dates in a scratch home (tests/screenshot_data.py), on a dev server on a free port as the browser tests'
+# is. $(1) is Playwright's --update-snapshots: all writes every picture into manual/screenshots, none compares
+# each with the picture there and fails on any pixel that differs.
+SCREENSHOTS = dir=$$(mktemp -d) && data=$$($(PY) python tests/screenshot_data.py $$dir) && \
+	cd frontend && SCREENSHOT_DATA=$$data E2E_PORT=$$($(FREE_PORT)) \
+	$(NPX) playwright test -c playwright.screenshots.config.ts --update-snapshots=$(1) --reporter=dot
+
+screenshots: ## Draw the manual's pictures of the views afresh into manual/screenshots, from `cranepm example`'s plan at pinned dates
+	$(call SCREENSHOTS,all)
+
+manual: ## Build the manual (manual/, published on Read the Docs) afresh into manual/_build, failing on any warning or on a picture of a view that differs from what `make screenshots` draws now
+	$(call SCREENSHOTS,none)
 	$(PY) sphinx-build -E -W -q -b html manual manual/_build/html
 	@echo "built manual/_build/html/index.html"
 

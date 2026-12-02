@@ -12,6 +12,7 @@
 [![Licence: BSD 3-Clause](https://img.shields.io/badge/licence-BSD%203--Clause-blue)](https://github.com/cranepm/cranepm/blob/main/LICENSE)
 [![Checks](https://github.com/cranepm/cranepm/actions/workflows/checks.yml/badge.svg)](https://github.com/cranepm/cranepm/actions/workflows/checks.yml)
 [![Docs](https://readthedocs.org/projects/cranepm/badge/?version=stable)](https://docs.cranepm.org)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24761366-blue)](https://doi.org/10.5281/zenodo.24761366)
 
 CranePM plans your work so that every task carries the reason it exists:
 
@@ -27,7 +28,9 @@ It schedules the tasks around your time and the hours your AI agents can work:
 Every schedule:
 
 - places each task only in hours when whoever does it is available
-- reports a deadline it cannot meet, with the hours it lands past it
+- puts meeting hard deadlines first, in a search that stops after a fixed amount of work
+- is given even when that search finds none that meets every hard deadline
+- reports each deadline it misses, with the hours it lands past it
 - comes out the same from the same plan and the same moment
 
 You read the plan in a dashboard on your own machine, in five views: Projects, Today, Calendar,
@@ -180,9 +183,16 @@ The next session starts with it.
 
 ## Cite CranePM
 
-If you use CranePM in your work, cite the release you used as
-[CITATION.cff](https://github.com/cranepm/cranepm/blob/main/CITATION.cff) gives it. On GitHub,
-"Cite this repository" in the repository's sidebar gives it as APA or BibTeX.
+<!-- The manual includes the citation text from here to its end (manual/index.md). -->
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24761366-blue)](https://doi.org/10.5281/zenodo.24761366)
+
+If you use CranePM in your work, cite it by its DOI,
+[10.5281/zenodo.24761366](https://doi.org/10.5281/zenodo.24761366), and give the version you
+used. The DOI names each release of CranePM that Zenodo archives and resolves to the newest; each
+archived release also has a DOI of its own, on its page at Zenodo.
+[CITATION.cff](https://github.com/cranepm/cranepm/blob/main/CITATION.cff) gives the citation, and on
+GitHub, "Cite this repository" in the repository's sidebar gives it as APA or BibTeX.
+<!-- The citation text the manual includes ends here. -->
 
 ## Contributing
 
