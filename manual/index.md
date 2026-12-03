@@ -13,6 +13,9 @@ tasks are open; the agent's commits name their task and report its progress back
 
 Everything runs locally: your plan is two plain files in a folder of your own.
 
+How good CranePM's schedules are, and how fast it gives them, is in [Validation](validation.md): the
+results of its benchmarks, with the machine and versions they ran on.
+
 ```{toctree}
 :maxdepth: 2
 
@@ -25,6 +28,7 @@ plan
 onboard
 views
 commands
+validation
 working-principles
 decision-method
 contribute

@@ -5,6 +5,27 @@ Every release of CranePM is listed here, newest first, in the form of
 the Nth release of that day, as [SECURITY.md](SECURITY.md) says. The section of each release is its
 GitHub Release's notes.
 
+## [2026.12.2.4] - 2026-12-02
+
+### Added
+
+- **A Validation page.** The manual shows how good and how fast CranePM's schedules are: its solver
+  against the best known answers on the PSPLIB problems, its speed on plans of 100 to 400 tasks, and
+  the maintainer's own plan, with the machine and limits each ran under.
+
+### Fixed
+
+- **The schedule cache holds data only.** The day's schedule, `cranepm.db.schedule` beside the store,
+  is a SQLite file holding the schedule as JSON text, where it was a Python pickle, which runs code
+  when it is read: whoever could write that file could run code as you the next time CranePM read it.
+  A cache CranePM cannot read as its form is solved again and replaced. The first command after the
+  upgrade solves the plan once.
+- **The checks pass in any time zone.** The tests run in a scratch home and a fixed time zone, so they
+  pass on any machine and never read your own settings; the checks' first runs failed on GitHub's UTC
+  machines.
+- **The dashboard's not-built message.** In a clone, `cranepm dashboard` with no built views names a
+  build command that runs without activating the environment.
+
 ## [2026.12.2.3] - 2026-12-02
 
 ### Added

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cranepm"
-version = "2026.12.2.3"
+version = "2026.12.2.4"
 description = "Purpose-driven project management and execution"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -132,3 +132,9 @@ forbidden_modules = [
   "cranepm.export",
   "cranepm.cli",
 ]
+
+[[tool.importlinter.contracts]]
+name = "CranePM reads no pickle, which runs code when it reads"
+type = "forbidden"
+source_modules = ["cranepm"]
+forbidden_modules = ["pickle", "shelve"]

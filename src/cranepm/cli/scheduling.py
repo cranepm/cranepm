@@ -4,12 +4,21 @@ network's checks without a solve, for the writers of nodes.jsonl.
 
 The day's schedule (`day_schedule`) is a cache file beside the store, `<store>.schedule`, never
 edited by hand and apart from the saved baselines. It holds one solve under a key: the digest of
-CranePM's own source, the day in the display zone (or the data date, when one is given), and the
-scheduler's input, the state, in its printed form. A command that finds the key unchanged reads
-the solve; any other key solves again and replaces the file. The key stands on its own first line,
-so a file written by other code is never unpickled. It is a cache of derived values, so it lives
+CranePM's own source, the day in the display zone (or the data date, when one is given), and the digest
+of the scheduler's input, the state, in its printed form. A command that finds the key unchanged reads
+the solve; any other key solves again and replaces the file. It is a cache of derived values, so it lives
 here, not in the store, which holds inputs only. A solve that ends with no schedule within its work
 limit is kept under its key too, since the same key solves the same way, and is raised again.
+
+The file is SQLite, one row in `schedule_cache` (`CACHE_SCHEMA`), and holds data only, so reading it can
+never run code. The row's key is its three key columns, its form says whether it holds a schedule or a
+failed solve, and its body is that schedule or failure's message as JSON text. The JSON is
+`Schedule`'s own fields, read back by `Schedule`'s own field types (`_decoded`), so the data names no
+type and the cache reads back the objects the solve returned. An instant is ISO 8601 text with its
+offset, and with its zone's name in brackets after it when it carries a named zone (RFC 9557). A file
+that is not this form, a row under another key, or a body that does not fit `Schedule` is a miss, solved
+again and replaced. A solve is written to a new file in one transaction and moved over the cache in one
+step, so a reader sees the old solve or the new one, never part of one.
 
 A brief answers at once (`brief_schedule`): on a miss with no data date given, it shows the provisional
 schedule of the current state, the solver's starting placement dated with no solve
@@ -21,17 +30,24 @@ solve already running and then reads it, and so does the solve a brief starts. A
 date asks for that instant's solve and waits for it, as `find` and `health` do.
 """
 
+import dataclasses
 import fcntl
+import functools
 import hashlib
+import json
 import os
-import pickle
+import sqlite3
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+import types
+import typing
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone, tzinfo
+from enum import Enum
 from pathlib import Path
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import cranepm
@@ -41,6 +57,15 @@ from cranepm.engine.errors import SolverError
 from cranepm.engine.schedule import Schedule
 from cranepm.store.sqlite import SqliteRepository
 
+CACHE_SCHEMA = """
+CREATE TABLE schedule_cache (
+    source_digest TEXT NOT NULL, day TEXT NOT NULL, state_digest TEXT NOT NULL, form TEXT NOT NULL, body TEXT NOT NULL,
+    PRIMARY KEY (source_digest, day, state_digest)
+)
+"""
+SCHEDULE_FORM, SOLVER_ERROR_FORM = "schedule", "solver error"  # what a cache row's body holds
+
+Key = tuple[str, str, str]  # the cache's key: CranePM's source digest, the day or data date, the state's digest
 
 PROVISIONAL = ("Schedule figures below are provisional: the plan as it stands has no solve yet today, so they show "
                "the solver's starting placement, not yet optimized. A solve is running now; a brief after it ends "
@@ -139,10 +164,10 @@ def solving(store: Path) -> Iterator[None]:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def _key(state: State, data_date: datetime | None, zone: tzinfo) -> bytes:
+def _key(state: State, data_date: datetime | None, zone: tzinfo) -> Key:
     """The cache's key: CranePM's source, the day in `zone` or the data date given, and the state."""
     when = data_date.isoformat() if data_date else f"day {today(zone).isoformat()}"
-    return hashlib.sha256(f"{_source_digest()}\n{when}\n{state!r}".encode()).hexdigest().encode()
+    return _source_digest(), when, hashlib.sha256(repr(state).encode()).hexdigest()
 
 
 def _outcome(cached: Schedule | SolverError) -> Schedule:
@@ -161,31 +186,135 @@ def _source_digest() -> str:
     return digest.hexdigest()
 
 
-def _read(cache: Path, key: bytes) -> Schedule | SolverError | None:
-    """The cached schedule or failed solve under `key`, or None: a missing, unreadable or other-keyed file
-    is a miss."""
+def _read(cache: Path, key: Key) -> Schedule | SolverError | None:
+    """The cached schedule or failed solve under `key`, or None: a missing file, one not in the cache's form,
+    a row under another key and a body that does not fit its form are each a miss. The file is opened
+    read-only, so reading it never writes or makes it."""
     try:
-        with cache.open("rb") as file:
-            if file.readline().rstrip(b"\n") != key:
-                return None
-            loaded = pickle.load(file)
+        # quote, not Path.as_uri, which imports urllib.request (cranepm/store/sqlite.py, `inputs_read`)
+        connection = sqlite3.connect(f"file:{quote(str(cache.resolve()))}?mode=ro", uri=True)
+        try:
+            row = connection.execute("SELECT form, body FROM schedule_cache "
+                                     "WHERE source_digest = ? AND day = ? AND state_digest = ?", key).fetchone()
+        finally:
+            connection.close()
+        if row is None:
+            return None
+        form, body = row
+        if form == SCHEDULE_FORM:
+            return _decoded(Schedule, json.loads(body))
+        if form == SOLVER_ERROR_FORM:
+            return SolverError(_decoded(str, json.loads(body)))
+        return None
     except Exception:  # any failure to read a cache is a miss, and the solve replaces the file
         return None
-    return loaded if isinstance(loaded, (Schedule, SolverError)) else None
 
 
-def _write(cache: Path, key: bytes, schedule: Schedule | SolverError) -> None:
-    """Replace the cache in one step, so two sessions solving at once never leave a torn file."""
+def _write(cache: Path, key: Key, solved: Schedule | SolverError) -> None:
+    """Replace the cache with `solved` under `key`: one row written to a new file in one transaction, then
+    moved over the cache in one step, so two sessions solving at once never leave a torn file and a reader
+    never sees part of a write."""
+    form, body = (SOLVER_ERROR_FORM, str(solved)) if isinstance(solved, SolverError) else (SCHEDULE_FORM, _encoded(solved))
     cache.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(dir=cache.parent, prefix=cache.name + ".")
+    os.close(handle)
     try:
-        with os.fdopen(handle, "wb") as file:
-            file.write(key + b"\n")
-            pickle.dump(schedule, file)
+        connection = sqlite3.connect(temporary, isolation_level=None)
+        try:
+            connection.execute("BEGIN")
+            connection.execute(CACHE_SCHEMA)
+            connection.execute("INSERT INTO schedule_cache VALUES (?, ?, ?, ?, ?)", (*key, form, json.dumps(body)))
+            connection.execute("COMMIT")
+        finally:
+            connection.close()
         os.replace(temporary, cache)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
+
+
+class CacheFormError(ValueError):
+    """A cache body that does not fit the form of the field it is read into."""
+
+
+def _encoded(value: object) -> object:
+    """`value`, one of `Schedule`'s fields or `Schedule` itself, as JSON data: a dataclass as an object of its
+    fields, a mapping as an object, a tuple as an array, an enum as its value and an instant as its text
+    (`_instant_text`)."""
+    if isinstance(value, datetime):
+        return _instant_text(value)
+    if isinstance(value, Enum):
+        return value.value
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {field.name: _encoded(getattr(value, field.name)) for field in dataclasses.fields(value)}
+    if isinstance(value, Mapping):
+        return {key: _encoded(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_encoded(item) for item in value]
+    return value
+
+
+def _decoded(kind: object, data: object) -> typing.Any:
+    """`data`, read by `_encoded`'s form into `kind`, a type `Schedule`'s fields name, or CacheFormError where
+    it does not fit: each type comes from the field, never from the data."""
+    origin, args = typing.get_origin(kind), typing.get_args(kind)
+    if origin in (typing.Union, types.UnionType):
+        if data is None and type(None) in args:
+            return None
+        (inner,) = (arg for arg in args if arg is not type(None))
+        return _decoded(inner, data)
+    if isinstance(kind, type) and dataclasses.is_dataclass(kind):
+        hints = _field_types(kind)
+        if not isinstance(data, dict) or data.keys() != hints.keys():
+            raise CacheFormError(f"{kind.__name__} needs the fields {sorted(hints)}")
+        return kind(**{name: _decoded(hints[name], data[name]) for name in hints})
+    if origin is Mapping:
+        return {_decoded(args[0], key): _decoded(args[1], item) for key, item in _of(dict, data).items()}
+    if origin is tuple:
+        items = _of(list, data)
+        if len(args) == 2 and args[1] is Ellipsis:
+            return tuple(_decoded(args[0], item) for item in items)
+        if len(items) != len(args):
+            raise CacheFormError(f"{kind} needs {len(args)} items")
+        return tuple(_decoded(arg, item) for arg, item in zip(args, items))
+    if kind is datetime:
+        return _instant(_of(str, data))
+    if isinstance(kind, type) and issubclass(kind, Enum):
+        return kind(data)
+    if kind is float and type(data) in (int, float):  # JSON keeps 4 and 4.0 apart, so each reads back as written
+        return data
+    if kind in (str, int, bool) and type(data) is kind:
+        return data
+    raise CacheFormError(f"{data!r} is not a {kind}")
+
+
+@functools.cache
+def _field_types(kind: type) -> dict[str, object]:
+    """The type each field of the dataclass `kind` names, by field, in field order."""
+    hints = typing.get_type_hints(kind)
+    return {field.name: hints[field.name] for field in dataclasses.fields(kind)}
+
+
+def _of[T](kind: type[T], data: object) -> T:
+    if not isinstance(data, kind):
+        raise CacheFormError(f"{data!r} is not a {kind.__name__}")
+    return data
+
+
+def _instant_text(value: datetime) -> str:
+    """An instant as ISO 8601 text with its offset, and its zone's name in brackets after it when it carries a
+    named zone (RFC 9557), so it reads back in that zone."""
+    return value.isoformat() + (f"[{value.tzinfo.key}]" if isinstance(value.tzinfo, ZoneInfo) else "")
+
+
+def _instant(text: str) -> datetime:
+    stamp, bracket, zone = text.partition("[")
+    value = datetime.fromisoformat(stamp)
+    if not bracket:
+        return value
+    if not zone.endswith("]"):
+        raise CacheFormError(f"{text!r} is not an instant")
+    return value.astimezone(ZoneInfo(zone[:-1]))
 
 
 def checked(state: State) -> None:

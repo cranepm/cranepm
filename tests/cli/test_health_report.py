@@ -13,9 +13,12 @@ from pathlib import Path
 import pytest
 
 from datahome_builder import update_node, write_data_home
+from scratch_governance import FIXTURE_ZONE
+from conftest import zone_named
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DATE = "2026-11-16T14:00:00Z"
+pytestmark = zone_named(FIXTURE_ZONE)
 SECTIONS = ["LATE", "WILL MISS: HARD DEADLINES", "WILL MISS: SOFT DEADLINES", "AT RISK: CRITICAL (NO FLOAT)",
             "AT RISK: UNDER 8 WORKING HOURS OF FLOAT",
             "SLIPPED", "BUDGETS",

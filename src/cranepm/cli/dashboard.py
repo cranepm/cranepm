@@ -47,7 +47,7 @@ def built(views: Path | None = None) -> Path:
     views = views or DASHBOARD
     if not (views / "index.html").is_file():
         raise InputError(f"the dashboard is not built in {views}: in CranePM's clone, build it with "
-                         "`cd frontend && npm run build`")
+                         "`cd frontend && conda run -n cranepm npm run build`")
     return views
 
 

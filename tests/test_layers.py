@@ -1,5 +1,5 @@
-"""The import contracts (the layers, and an engine and domain that read no files, network or clock)
-and strict typing.
+"""The import contracts (the layers, an engine and domain that read no files, network or clock, and no
+pickle anywhere in CranePM) and strict typing.
 
 Each runs on the repository and on a temporary copy carrying a planted error.
 """
@@ -42,9 +42,12 @@ def test_import_contracts_kept() -> None:
         ("store", "from cranepm import export\n", "Layers"),
         ("export", "from cranepm import cli\n", "Layers"),
         ("engine", "from cranepm import cli\n", "Layers"),
+        ("cli", "import pickle\n\ndef read(file):\n    return pickle.load(file)\n", "CranePM reads no pickle"),
+        ("store", "from shelve import open as opened\n", "CranePM reads no pickle"),
     ],
     ids=["engine-imports-store", "engine-imports-zoneinfo", "engine-imports-pathlib",
-         "store-imports-export", "export-imports-cli", "engine-imports-cli"],
+         "store-imports-export", "export-imports-cli", "engine-imports-cli", "cli-loads-a-pickle",
+         "store-opens-a-shelf"],
 )
 def test_import_contracts_catch_a_plant(tmp_path: Path, layer: str, plant: str, broken: str) -> None:
     project = copy_project(tmp_path)

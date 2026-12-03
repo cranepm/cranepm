@@ -17,11 +17,12 @@ from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 
-from cranepm.cli.example import PLACEHOLDER, write_example
+from cranepm.cli.example import PLACEHOLDER, SMALL, example_zone, write_example
 
 PAPER = "0ga8bnxh"  # the fixture's project "Fixture paper" (contract/fixtures/README.md)
 TALK = "ta3jcmwy"  # the fixture's project "Fixture talk"
 ROOT = "xbsm4k8p"  # the fixture's root, "Fixture work", the parent of the paper and the talk
+FIXTURE_ZONE = example_zone(SMALL).key  # the fixture's time zone, its human's, which its goldens show times in
 
 
 def write_fixture_home(folder: Path) -> Path:

@@ -53,11 +53,16 @@ ANCHOR = date(2026, 11, 16)  # the Monday the showcase's dates are written aroun
 DATED = re.compile(r"\b(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}:\d{2}Z)?")  # a date, or an instant in UTC
 
 
-def showcase_zone() -> ZoneInfo:
-    """The showcase's time zone: its human's, from its user.toml."""
-    user = tomllib.loads((SHOWCASE / DATA_HOME / "user.toml").read_text())
+def example_zone(example: Path) -> ZoneInfo:
+    """An example's time zone, SHOWCASE's or SMALL's: its human's, from its user.toml."""
+    user = tomllib.loads((example / DATA_HOME / "user.toml").read_text())
     human = next(r for r in user["resources"] if r["id"] == HUMAN_ROLE)
     return ZoneInfo(human["availability"]["timezone"])
+
+
+def showcase_zone() -> ZoneInfo:
+    """The showcase's time zone, the one its dates move in."""
+    return example_zone(SHOWCASE)
 
 
 def weeks_to(today: date) -> int:

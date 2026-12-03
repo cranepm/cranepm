@@ -80,7 +80,7 @@ def test_nothing_outside_the_views_is_served(running: str, tmp_path: Path) -> No
 
 
 def test_views_not_built_are_refused_naming_the_build(tmp_path: Path) -> None:
-    with pytest.raises(InputError, match=r"not built in .*npm run build"):
+    with pytest.raises(InputError, match=r"not built in .*`cd frontend && conda run -n cranepm npm run build`"):
         dashboard.server(tmp_path / "data.json", 0, tmp_path / "empty")
 
 

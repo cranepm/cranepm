@@ -45,7 +45,8 @@ Checks run in three tiers. `make help` lists every target.
 - **Full**, `make full`. Run it before you report a piece of work or open a pull request. It also runs
   on every pull request, and on each push to main, which is a release.
 - **Milestone**, at a milestone's close: `make mutate`, `make deep`, `make example`,
-  `make benchmark-quality` and `make benchmark-scale`, and two fresh reviews of the work since the
+  `make benchmark-quality` and `make benchmark-scale`, then `make validation`, which writes the
+  manual's Validation page from the reports they just wrote, and two fresh reviews of the work since the
   previous milestone:
   - the fix commits, for a failure showing again once fixed and for a rule that answers a single case;
   - the development sessions, for each of the maintainer's messages being an ask or a decision.
@@ -59,6 +60,9 @@ release workflow, `.github/workflows/release.yml`, does both before it publishes
 How the tests are written:
 
 - Tests run on scratch repositories and data homes. They use real things, not mocks.
+- The Python tests run with a scratch home folder and the time zone Asia/Kathmandu (`tests/conftest.py`), so
+  no test reads your own settings or plan, and a test that checks times shown names their zone in its
+  settings, with `zone_named`.
 - A test reads a name from its defining constant.
 - Plant a fault in what each new test checks, and see the test fail once.
 - A flaky test is a bug. Fix it at its cause.

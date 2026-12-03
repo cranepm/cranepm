@@ -1,26 +1,39 @@
 """The scale benchmark: CranePM's own model, through its translation
-and scheduler, on generated networks of about 100, 200 and 400 tasks with the user's real calendars,
+and scheduler, on generated networks of about 100, 200 and 400 tasks with the example plan's calendars,
 attended share and weekly targets; each stage's status, value and deterministic time, the solve's wall
 time, and the wall time of the provisional schedule, which is what `cranepm brief` takes to place the plan
-when no solve of it is cached yet, against size; a metric, not pass or fail. On the project tree it also
-times the commands as the user and the hook run them (`command_times`).
+when no solve of it is cached yet, against size; a metric, not pass or fail.
 
 The networks are `tests/property/networks.sized_state`'s. The calendars, attended share and registries
-are the user's `user.toml`, read through CranePM's own reader from the data home the user's settings name
-(`cranepm.cli.datahome`), or from `--data-home`, and never written. Every network takes one data date, so
-size and seed are the only things that vary. When the data home's project tree loads, it is solved too, as the
-anchor row: the size the project tree has today.
+are the showcase's `user.toml`, as `cranepm example` writes it in the week of the data date
+(`example_user`), read through CranePM's own reader, so the report holds nothing of the user's and is the
+one to publish. Every network takes one data date, so size and seed are the only things
+that vary.
+
+A run on the user's own plan is private (`--own-plan`): the calendars, attended share and registries are
+the `user.toml` of the data home the user's settings name (`cranepm.cli.datahome`), or of `--data-home`,
+read and never written, and the data home's project tree is solved too, as the anchor row: the size the
+project tree has today. On the project tree it also times the commands as the user and the hook run them
+(`command_times`). Its report is named `own-plan` and says it is private; it holds the user's settings and plan.
+Beside it, a run that solved the project tree writes `reports/real-plan-<date>[-<label>].md` (`plan_summary`):
+the project tree's size, its solve's times and the commands' answer times alone, naming no task, setting or
+calendar, the one part of such a run made to publish.
+
+Each result carries the key of the settings it was solved under (`settings_key`: the user.toml read, whether the
+project tree is solved, the solver's parameters and starting schedule), and a run resumes only from results of
+its own key: a results file holding another's, such as a default run's and an own-plan run's on one date, is
+refused with nothing solved, so one report never mixes two settings.
 
 The scheduler runs as CranePM runs it, or with another starting schedule (`--start`) or worker count
 (`--workers`), for comparing them; each result carries the sha256 of the exported schedule, so two runs
 in fresh processes show whether they give the same bytes.
 
-Each network's result is appended to `reports/scale-<date>[-<label>].jsonl` under
+Each network's result is appended to `reports/scale-<date>[-own-plan][-<label>].jsonl` under
 `$XDG_DATA_HOME/cranepm/scale/` (default `~/.local/share/cranepm/scale/`) as it finishes, so a run that stops
-resumes where it stopped; the report, `reports/scale-<date>[-<label>].md`, is rendered from those
+resumes where it stopped; the report, `reports/scale-<date>[-own-plan][-<label>].md`, is rendered from those
 results. A run with other settings takes its own `--label`, so it never resumes from another's results.
 
-usage: python benchmarks/scale_benchmark.py [--sizes 100 200 400] [--seeds 3] [--data-home DIR]
+usage: python benchmarks/scale_benchmark.py [--sizes 100 200 400] [--seeds 3] [--own-plan [--data-home DIR]]
        [--start serial-placement|serial-lft|parallel-lft|serial-edd|parallel-edd] [--workers N] [--label L]
 """
 
@@ -40,19 +53,21 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from machine import machine
+from machine import load, load_text, machine
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "tests" / "property")]
 
 from cranepm import TECHNICAL_NAME
+from cranepm.cli.example import DATA_HOME, SHOWCASE, showcase_zone, write_example  # noqa: E402
 from cranepm.cli.datahome import DATA_KEY, WORKSPACE_KEY, ZONE_KEY, read_data_home, read_settings, state_from_files  # noqa: E402
 from cranepm.cli.nodes import NODES_FILE, canonical_text  # noqa: E402
 from cranepm.cli.places import MARKER  # noqa: E402
 from cranepm.cli.scheduling import PROVISIONAL  # noqa: E402
-from cranepm.domain.model import State, Status  # noqa: E402
+from cranepm.domain.model import SLOTS_PER_HOUR, State, Status  # noqa: E402
 from cranepm.engine.errors import SolverError  # noqa: E402
 from cranepm.engine.objective import TIERS  # noqa: E402
+from cranepm.engine.weeks import QUARTERS  # noqa: E402
 from cranepm.engine.pyjobshop_scheduler import PyJobShopScheduler, SolverParameters  # noqa: E402
 from cranepm.engine.translation import Start  # noqa: E402
 from cranepm.export.writer import export_json  # noqa: E402
@@ -61,6 +76,15 @@ from networks import TASKS_PER_PROJECT, sized_state  # noqa: E402
 SIZES = (100, 200, 400)
 DATA_DATE = datetime(2026, 11, 30, 14, 0, tzinfo=timezone.utc)  # a Monday morning in New York
 PROJECT_TREE = "the project tree today"
+OWN_PLAN = "own-plan"  # the name of a run on the user's own plan, beside the date
+EXAMPLE_USER = SHOWCASE / DATA_HOME / "user.toml"
+EXAMPLE_INPUTS = (f"the showcase `cranepm example` writes (`{EXAMPLE_USER.relative_to(SHOWCASE.parents[2]).as_posix()}`), "
+                  "its dates moved to the week of the data date")
+REAL_PLAN = "real-plan"  # the name of the publishable summary of a run on the user's own plan
+AFTER_CHANGE = "right after a change"  # when `command_times` times a command
+SOLVED = "once the solve has ended"
+PRIVATE = ("Private: this run read the user's own plan, so the report holds the user's settings and project tree; "
+           "it is not for publishing.")
 STARTS: dict[str, Start] = {"serial-placement": None, "serial-lft": ("serial", "lft"),
                             "parallel-lft": ("parallel", "lft"), "serial-edd": ("serial", "edd"),
                             "parallel-edd": ("parallel", "edd")}
@@ -106,6 +130,7 @@ class Result:
     completion_deterministic_seconds: float = 0.0
     provisional_wall_seconds: float = 0.0
     commands: list["CommandTime"] | None = None
+    settings: str | None = None
 
 
 @dataclass(frozen=True)
@@ -165,11 +190,11 @@ def command_times(home: Path) -> list[CommandTime]:
 
         subprocess.run([sys.executable, "-m", TECHNICAL_NAME, "load"], capture_output=True, env=env, check=True)
         edit()
-        found = [timed("right after a change", "brief", "--here")]
+        found = [timed(AFTER_CHANGE, "brief", "--here")]
         edit()
-        found.append(timed("right after a change", "brief", task))
+        found.append(timed(AFTER_CHANGE, "brief", task))
         timed("waits for the solve", "health")
-        found.append(timed("once the solve has ended", "brief", task))
+        found.append(timed(SOLVED, "brief", task))
         return found
 
 
@@ -215,11 +240,40 @@ def read_user(home: Path) -> State:
     return state_from_files({"user.toml": (home / "user.toml").read_text()}, home)
 
 
+def example_user_toml(dd: datetime) -> str:
+    """The showcase's user.toml as `cranepm example` writes it in the week of `dd` (in the showcase's zone), so its
+    calendars meet the data date as they meet the day it is written."""
+    with tempfile.TemporaryDirectory() as scratch:
+        home = write_example(Path(scratch) / "example", today=dd.astimezone(showcase_zone()).date())
+        return (home / "user.toml").read_text()
+
+
+def example_user(dd: datetime) -> State:
+    """The showcase's resources, availability and registries, from `example_user_toml`."""
+    return state_from_files({"user.toml": example_user_toml(dd)}, EXAMPLE_USER.parent)
+
+
+class OtherSettings(ValueError):
+    """A results file holds results solved under other settings than the run's."""
+
+
+def settings_key(user_toml: str, project_tree: bool, parameters: SolverParameters, start: Start) -> str:
+    """The key of the settings a run solves under: the sha256 of the user.toml it reads, whether it solves a
+    project tree, and the solver's parameters and starting schedule."""
+    inputs = [user_toml, project_tree, asdict(parameters), start_name(start)]
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+
+
 def run(sizes: Sequence[int], seeds: int, user: State, dd: datetime, home: Path | None,
-        results: Path, scheduler: Callable[[], TimedScheduler] = TimedScheduler) -> list[Result]:
+        results: Path, settings: str, scheduler: Callable[[], TimedScheduler] = TimedScheduler) -> list[Result]:
     """Solve the project tree (when `home` loads) and each size's networks, each with a fresh `scheduler()`,
-    appending each result to `results` as it finishes; networks already there are not solved again."""
-    done = {(r.network, r.seed): r for r in read_results(results)}
+    appending each result, with the key of its `settings`, to `results` as it finishes; networks already there
+    are not solved again. A results file holding a result of other settings is refused (OtherSettings)."""
+    earlier = read_results(results)
+    if any(r.settings != settings for r in earlier):
+        raise OtherSettings(f"{results} holds results solved under other settings than this run's; "
+                            "give this run another --label or --date")
+    done = {(r.network, r.seed): r for r in earlier}
     results.parent.mkdir(parents=True, exist_ok=True)
     jobs: list[tuple[str, int | None]] = [(PROJECT_TREE, None)] if home is not None else []
     jobs += [(str(n), seed) for n in sizes for seed in range(seeds)]
@@ -233,7 +287,7 @@ def run(sizes: Sequence[int], seeds: int, user: State, dd: datetime, home: Path 
             else:
                 assert seed is not None  # narrows types only
                 state = sized_state(seed, int(network), user, dd)
-            result = solve(network, seed, state, dd, scheduler())
+            result = replace(solve(network, seed, state, dd, scheduler()), settings=settings)
             if network == PROJECT_TREE:
                 assert home is not None  # narrows types only
                 result = replace(result, commands=command_times(home))
@@ -263,27 +317,35 @@ def stopped_early(result: Result) -> bool:
     return result.error is not None or any(s.status != "OPTIMAL" for s in result.stages)
 
 
-def report(results: Sequence[Result], user_toml: Path, dd: datetime, machine_text: str, day: date,
-           parameters: SolverParameters = SolverParameters(), start: Start = None) -> str:
-    """The scale report: source, machine, parameters and starting schedule; by size, the open tasks,
-    the stages' statuses and the times; then every network, stage by stage."""
+def solver_line(parameters: SolverParameters, start: Start) -> str:
     workers = "one worker" if parameters.workers == 1 else f"{parameters.workers} workers under interleaved search"
+    return (f"Solver: {workers}, random seed {parameters.random_seed}, a work limit of {parameters.work_limit:g} "
+            f"deterministic seconds per stage, the first stage starting from {start_name(start)}")
+
+
+def report(results: Sequence[Result], inputs: str, dd: datetime, machine_text: str, day: date,
+           parameters: SolverParameters = SolverParameters(), start: Start = None, private: bool = False,
+           load_text: str = "") -> str:
+    """The scale report: source, the inputs named by `inputs`, machine, the load the run met (`load_text`, its line
+    left out when empty), parameters and starting schedule; by size,
+    the open tasks, the stages' statuses and the times; then every network, stage by stage. A `private` report,
+    a run on the user's own plan, says so under its title."""
     reached = {s.tier for r in results for s in r.stages}
     tiers = [t.name for t in TIERS if t.name in reached]  # the objective's order
     lines = [
         f"# CranePM scale benchmark, {day.isoformat()}",
         "",
+        *([PRIVATE, ""] if private else []),
         "Source: CranePM's own model through its translation and scheduler (`PyJobShopScheduler`), on networks "
         f"from `tests/property/networks.sized_state` (about {TASKS_PER_PROJECT} tasks a project; the task "
         "mix of the property tests: about 55% not started, 15% each in progress, done and cancelled, half "
         "owned by the human, deadlines within 30 days on about 30%), with the resources, calendars, attended "
-        f"share and weekly targets of `{user_toml}`; data date {dd.isoformat().replace('+00:00', 'Z')}.",
+        f"share and weekly targets of {inputs}; data date {dd.isoformat().replace('+00:00', 'Z')}.",
         "",
         f"Machine: {machine_text}.",
         "",
-        f"Solver: {workers}, random seed {parameters.random_seed}, a work limit of {parameters.work_limit:g} "
-        f"deterministic seconds per stage, the first stage starting from {start_name(start)}; networks solved "
-        "one at a time. Wall is the whole run, translation and dating included; stages wall is the solver's "
+        *([f"Load: {load_text}.", ""] if load_text else []),
+        f"{solver_line(parameters, start)}; networks solved one at a time. Wall is the whole run, translation and dating included; stages wall is the solver's "
         "stages alone; provisional wall is the provisional schedule's, what a brief takes to place the plan "
         "before its solve ends.",
         "",
@@ -338,6 +400,75 @@ def report(results: Sequence[Result], user_toml: Path, dd: datetime, machine_tex
     return "\n".join(lines)
 
 
+# Each tier's value in hours, as engine/objective.py counts it, and the word that says what the hours are:
+# lateness in calendar slots, the weekly-target shortfall in quarters of the human's slots. The finish tier's
+# value, a sum of slot positions, has no meaning to a reader and is not given.
+LATENESS = ("hard-deadline lateness", "soft-deadline lateness")
+TIER_HOURS = {**{tier: (SLOTS_PER_HOUR, "late") for tier in LATENESS},
+              "weekly-target shortfall": (QUARTERS * SLOTS_PER_HOUR, "short")}
+
+
+def stage_rows(tree: Result) -> list[str]:
+    """The project tree's stages in the objective's order, as rows of stage, proven best and result: each tier the
+    plan has, whether its solve proved its value the least possible, and that value in hours; a tier the plan has
+    nothing for, none."""
+    reached = {s.tier: s for s in tree.stages}
+    rows = []
+    for tier in (t.name for t in TIERS):
+        stage = reached.get(tier)
+        if stage is None:  # the tier's term is None: no open task has such a deadline, or no category a target
+            rows.append(f"| {tier} | - | {'none set in the plan' if tier not in LATENESS else 'no open task has one'} |")
+            continue
+        proven = "yes" if stage.status == "OPTIMAL" else "no"
+        if tier in TIER_HOURS:
+            per_hour, word = TIER_HOURS[tier]
+            result = f"{stage.value / per_hour:g} h {word}"
+        else:
+            result = "the best found within the work limit" if proven == "no" else "proven least"
+        rows.append(f"| {tier} | {proven} | {result} |")
+    return rows
+
+
+def plan_summary(tree: Result, dd: datetime, machine_text: str, day: date, parameters: SolverParameters = SolverParameters(),
+                 start: Start = None, load_text: str = "") -> str:
+    """The publishable summary of a run on the user's own plan: the project tree's size, the wall time of its
+    solve and of its provisional schedule, and the slowest brief right after a change and the brief once the
+    solve has ended (`command_times`), and each stage's result (`stage_rows`); nothing that names a task, a
+    setting or a calendar."""
+    commands = tree.commands or []
+    after = max(c.seconds for c in commands if c.when == AFTER_CHANGE)
+    solved = next(c.seconds for c in commands if c.when == SOLVED)
+    return "\n".join([
+        f"# CranePM on a real plan, {day.isoformat()}",
+        "",
+        "Source: a private run of the scale benchmark on the user's own plan (`benchmarks/scale_benchmark.py "
+        "--own-plan`), its project tree solved as `cranepm` solves it, at data date "
+        f"{dd.isoformat().replace('+00:00', 'Z')}; of that run, only these figures, which name no task, setting "
+        "or calendar of the plan. `cranepm brief` is timed as a process, right after a change to the plan, while "
+        "its schedule is provisional, and once the solve has ended.",
+        "",
+        f"Machine: {machine_text}.",
+        "",
+        *([f"Load: {load_text}.", ""] if load_text else []),
+        f"{solver_line(parameters, start)}.",
+        "",
+        "## Summary by plan",
+        "",
+        "| plan | tasks | open tasks | dependencies | full solve wall-s | provisional wall-s "
+        "| `cranepm brief` right after a change, slowest s | `cranepm brief` once the solve has ended, s |",
+        "|---|---|---|---|---|---|---|---|",
+        f"| the user's own plan | {tree.tasks} | {tree.open_tasks} | {tree.dependencies} | {tree.wall_seconds:.2f} "
+        f"| {tree.provisional_wall_seconds:.2f} | {after:.2f} | {solved:.2f} |",
+        "",
+        "## Summary by stage",
+        "",
+        "| stage | proven best | result |",
+        "|---|---|---|",
+        *stage_rows(tree),
+        "",
+    ])
+
+
 # ----- the command -----
 
 
@@ -345,9 +476,13 @@ def main(argv: Sequence[str] | None = None) -> Path:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sizes", nargs="+", type=int, default=list(SIZES))
     parser.add_argument("--seeds", type=int, default=3, help="networks per size")
+    parser.add_argument("--own-plan", action="store_true",
+                        help="run on the user's own plan, a private report: its user.toml and its project tree "
+                             "(default: the showcase's user.toml, no project tree, a report to publish)")
     parser.add_argument("--data-home", type=Path, default=None,
-                        help="the data home whose user.toml is read (default: data_home in the user's settings)")
-    parser.add_argument("--no-project-tree", action="store_true", help="leave the data home's project tree out")
+                        help="with --own-plan, the data home read (default: data_home in the user's settings)")
+    parser.add_argument("--no-project-tree", action="store_true",
+                        help="with --own-plan, leave the data home's project tree out")
     parser.add_argument("--folder", type=Path, default=default_folder(), help="where the reports go")
     parser.add_argument("--date", type=date.fromisoformat, default=date.today(), help="the report's date")
     parser.add_argument("--start", choices=list(STARTS), default=None,
@@ -355,19 +490,41 @@ def main(argv: Sequence[str] | None = None) -> Path:
     parser.add_argument("--workers", type=int, default=SolverParameters().workers, help="CP-SAT workers")
     parser.add_argument("--label", default="", help="names this run's results and report beside the date")
     args = parser.parse_args(argv)
-    home = args.data_home or read_settings().data_home
-    if home is None:
-        parser.error(f"no data home: give --data-home, or set {DATA_KEY} in the user's settings")
-    home = home.expanduser()
+    if not args.own_plan and (args.data_home is not None or args.no_project_tree):
+        parser.error("--data-home and --no-project-tree go with --own-plan")
+    home = None
+    if args.own_plan:
+        home = args.data_home or read_settings().data_home
+        if home is None:
+            parser.error(f"no data home: give --data-home, or set {DATA_KEY} in the user's settings")
+        home = home.expanduser()
     reports = args.folder / "reports"
+    started = load()
     parameters = SolverParameters(workers=args.workers)
     start = PyJobShopScheduler().start if args.start is None else STARTS[args.start]
-    name = f"scale-{args.date.isoformat()}" + (f"-{args.label}" if args.label else "")
-    results = run(args.sizes, args.seeds, read_user(home), DATA_DATE, None if args.no_project_tree else home,
-                  reports / f"{name}.jsonl", lambda: TimedScheduler(parameters, start=start))
+    label = [args.label] if args.label else []
+    name = "-".join([f"scale-{args.date.isoformat()}", *([OWN_PLAN] if home else []), *label])
+    user_toml = example_user_toml(DATA_DATE) if home is None else (home / "user.toml").read_text()
+    user = state_from_files({"user.toml": user_toml}, EXAMPLE_USER.parent if home is None else home)
+    tree_home = None if home is None or args.no_project_tree else home
+    try:
+        results = run(args.sizes, args.seeds, user, DATA_DATE, tree_home, reports / f"{name}.jsonl",
+                      settings_key(user_toml, tree_home is not None, parameters, start),
+                      lambda: TimedScheduler(parameters, start=start))
+    except OtherSettings as refused:
+        parser.error(str(refused))
     out = reports / f"{name}.md"
-    out.write_text(report(results, home / "user.toml", DATA_DATE, machine(), args.date, parameters, start))
+    inputs = EXAMPLE_INPUTS if home is None else f"`{home / 'user.toml'}`"
+    machine_text, loaded = machine(), load_text(started, load())
+    out.write_text(report(results, inputs, DATA_DATE, machine_text, args.date, parameters, start,
+                          private=home is not None, load_text=loaded))
     print(f"report: {out}")
+    tree = next((r for r in results if r.network == PROJECT_TREE), None)
+    if tree is not None:
+        summary = reports / "-".join([f"{REAL_PLAN}-{args.date.isoformat()}", *label])
+        summary = summary.with_name(summary.name + ".md")
+        summary.write_text(plan_summary(tree, DATA_DATE, machine_text, args.date, parameters, start, loaded))
+        print(f"summary to publish: {summary}")
     return out
 
 

@@ -251,11 +251,12 @@ def test_a_folder_holding_files_or_inside_the_source_tree_is_refused(where: str,
 # nothing in the data home; every rerun changes nothing at all.
 
 def machine(tmp_path: Path, name: str, env: dict[str, str]) -> tuple[dict[str, str], Path]:
-    """A machine of its own: a home folder holding the folder the projects live under; returns its env and
-    that workspace."""
+    """A machine of its own: a home folder holding the folder the projects live under, and its data and cache;
+    returns its env and that workspace."""
     home_folder = tmp_path / name
     (home_folder / "work").mkdir(parents=True)
-    return {**env, "HOME": str(home_folder.resolve())}, (home_folder / "work").resolve()
+    own = {key: value for key, value in env.items() if key not in ("XDG_DATA_HOME", "XDG_CACHE_HOME")}
+    return {**own, "HOME": str(home_folder.resolve())}, (home_folder / "work").resolve()
 
 
 def tree(folder: Path) -> dict[str, bytes]:

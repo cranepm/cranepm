@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from session_machine import users_own
 from test_no_user_data import data_home
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +36,8 @@ def users_name(home: Path | None, no_home: str) -> tuple[str | None, str]:
     return human["name"], ""
 
 
-NAME, NO_NAME = users_name(*data_home())
+with users_own():  # the user's own settings, which the session's machine sets aside (tests/session_machine.py)
+    NAME, NO_NAME = users_name(*data_home())
 
 
 def personal_ids(roots: tuple[Path, ...], name: str | None = NAME) -> list[str]:

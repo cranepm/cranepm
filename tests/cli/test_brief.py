@@ -12,13 +12,16 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from datahome_builder import commit_all, update_node, write_data_home
-from scratch_governance import PAPER, fixture_golden, fixture_home, write_governance
+from scratch_governance import FIXTURE_ZONE, PAPER, fixture_golden, fixture_home, write_governance
+from conftest import zone_named
 from cranepm import TECHNICAL_NAME
 from cranepm.cli.brief import ROW_SEPARATOR, START_COMMAND
 
@@ -32,6 +35,7 @@ PROJECTS = {p["id"]: p for p in FIXTURE["projects"]}
 # own; its brief, the two projects as headings over their tasks, is checked against its golden.
 TASK_PROJECTS = sorted({t["project"] for t in FIXTURE["tasks"]})
 UNKNOWN = TECHNICAL_NAME + ": error: no task, group or project nope in the store at {db}"
+pytestmark = zone_named(FIXTURE_ZONE)
 
 
 def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
@@ -224,11 +228,10 @@ def table_rows(text: str, heading: str) -> list[list[str]]:
 
 
 def local_date(instant: str | None) -> str:
-    """A UTC instant of the fixture as its date in America/New_York (EST in November 2026)."""
-    from datetime import datetime, timedelta
+    """A UTC instant of the fixture as its date in the fixture's zone."""
     if instant is None:
         return "none"
-    return (datetime.fromisoformat(instant.replace("Z", "+00:00")) - timedelta(hours=5)).strftime("%Y-%m-%d")
+    return datetime.fromisoformat(instant.replace("Z", "+00:00")).astimezone(ZoneInfo(FIXTURE_ZONE)).strftime("%Y-%m-%d")
 
 
 PARENTS = {t["parent"] for t in FIXTURE["tasks"] if t["parent"] is not None}

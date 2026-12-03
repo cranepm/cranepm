@@ -3,6 +3,7 @@ reference files and instance names, its sample, its gap, and its report, on smal
 in PSPLIB's format; no PSPLIB file is needed."""
 
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -119,6 +120,8 @@ def test_a_run_solves_each_instance_once_and_reports_source_machine_gap_and_time
     assert out == tmp_path / "reports" / "quality-2026-01-02.md"
     assert "Kolisch, R. and Sprecher, A. (1996)" in text
     assert "Machine: " in text and "OR-Tools" in text
+    assert re.search(r"^Load: one-minute load average \d+\.\d\d as the run started and \d+\.\d\d as it ended\.$",
+                     text, re.M)
     assert "| j601_1 | 2 | OPTIMAL | 5 | 5 | optimum | 5 | 5 | 0.0 |" in text
     assert "| j601_2 | 2 | OPTIMAL | 5 | 4 | best known | - | 5 | 25.0 |" in text
     assert "| j60 | 2 | 2 of 2 | 2 | 2 | 1 | 12.50 | 25.0 (j601_2) |" in text

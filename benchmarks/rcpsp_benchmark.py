@@ -31,7 +31,7 @@ from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
 
-from machine import machine
+from machine import load, load_text, machine
 from cranepm import TECHNICAL_NAME
 
 SETS = ("j30", "j60", "j120")
@@ -179,8 +179,10 @@ def read_results(path: Path) -> list[Result]:
 
 
 def report(results: Sequence[Result], refs: Mapping[str, Mapping[tuple[int, int], Reference]],
-           totals: Mapping[str, int], every: Mapping[str, int], machine_text: str, day: date) -> str:
-    """The quality report: source, machine and parameters; per set, the count solved, the gaps and the
+           totals: Mapping[str, int], every: Mapping[str, int], machine_text: str, day: date,
+           load_text: str = "") -> str:
+    """The quality report: source, machine, the load the run met (`load_text`, its line left out when empty)
+    and parameters; per set, the count solved, the gaps and the
     time against the number of activities; then every instance."""
     from cranepm.engine.pyjobshop_scheduler import SolverParameters
 
@@ -194,6 +196,7 @@ def report(results: Sequence[Result], refs: Mapping[str, Mapping[tuple[int, int]
         "",
         f"Machine: {machine_text}.",
         "",
+        *([f"Load: {load_text}.", ""] if load_text else []),
         f"Solver: PyJobShop on OR-Tools CP-SAT with CranePM's parameters: one worker, random seed "
         f"{parameters.random_seed}, a work limit of {parameters.work_limit:g} deterministic seconds, "
         "minimizing the makespan; instances solved one at a time.",
@@ -283,12 +286,13 @@ def main(argv: Sequence[str] | None = None) -> Path:
     args = parser.parse_args(argv)
     every = parse_every(args.every)
     reports = args.folder / "reports"
+    started = load()
     results_path = reports / f"quality-{args.date.isoformat()}.jsonl"
     results = run(args.folder, args.sets, every, results_path)
     refs = {s: references(args.folder, s) for s in args.sets}
     totals = {s: len(list((args.folder / s).glob("*.sm"))) for s in args.sets}
     out = reports / f"quality-{args.date.isoformat()}.md"
-    out.write_text(report(results, refs, totals, every, machine(), args.date))
+    out.write_text(report(results, refs, totals, every, machine(), args.date, load_text(started, load())))
     print(f"report: {out}")
     return out
 

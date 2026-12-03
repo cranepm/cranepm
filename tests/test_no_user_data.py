@@ -36,6 +36,7 @@ import pytest
 from cranepm.cli.places import MARKER
 from cranepm.cli.datahome import DATA_KEY, read_settings, settings_path
 from public_copy import git_env, public_files
+from session_machine import users_own
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_HOME_ID = re.compile(r'^\{"id": "([0-9a-hjkmnp-tv-z]{8})"')
@@ -83,8 +84,9 @@ def holds_every_node(data: UserData) -> bool:
     return data.nodes > 0 and len(data.ids) == data.nodes and bool(data.needle)
 
 
-HOME, NO_HOME = data_home()
-USER = read_user_data(HOME) if HOME else None
+with users_own():  # the user's own settings, which the session's machine sets aside (tests/session_machine.py)
+    HOME, NO_HOME = data_home()
+    USER = read_user_data(HOME) if HOME else None
 NEEDLE = USER.needle if USER else None
 IDS = USER.ids if USER else frozenset()
 

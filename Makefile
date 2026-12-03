@@ -16,7 +16,7 @@ CODEGEN := datamodel-codegen --input-file-type jsonschema \
   --output-model-type pydantic_v2.BaseModel --target-python-version 3.12 --disable-timestamp \
   --use-annotated --field-constraints --use-standard-collections --use-union-operator --formatters black isort
 
-.PHONY: help env setup hooks fast full commits frontend e2e dashboard package clean-install check test deep lint types mutate models screenshots manual brandfixture showcase-baseline example benchmark-quality benchmark-scale
+.PHONY: help env setup hooks fast full commits frontend e2e dashboard package clean-install check test deep lint types mutate models screenshots validation manual brandfixture showcase-baseline example benchmark-quality benchmark-scale
 
 help: ## List the commands
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -79,7 +79,7 @@ test: ## Run the test suite on every core (pytest-xdist)
 deep: ## Run the property tests with the deep Hypothesis profile (many more random networks; slow)
 	HYPOTHESIS_PROFILE=deep $(PY) pytest tests/property
 
-lint: ## Check the import contracts: the layers, and an engine and domain that read no files, network or clock
+lint: ## Check the import contracts: the layers, an engine and domain that read no files, network or clock, and no pickle in CranePM
 	$(PY) lint-imports
 
 types: ## Strict type checking on domain and engine
@@ -94,6 +94,9 @@ models: ## Generate the models: the export's Pydantic models and the frontend's 
 	$(RUN) $(CODEGEN) --input contract/nodes.schema.json \
 	  --custom-file-header-path src/cranepm/cli/node_models.header --output $(NODE_MODELS_OUT)
 	cd frontend && $(NPM) run --silent types
+
+validation: ## Write the manual's Validation page (manual/validation.md) from the benchmark reports where the benchmarks write them, right after a milestone's runs (benchmarks/validation_page.py)
+	$(PY) python benchmarks/validation_page.py
 
 # The manual's pictures of the views (frontend/tests/screenshots, Playwright), drawn from `cranepm example`'s plan at
 # pinned dates in a scratch home (tests/screenshot_data.py), on a dev server on a free port as the browser tests'
@@ -133,7 +136,7 @@ example: ## Build the views, then run manual/example.md's commands as a reader w
 benchmark-quality: ## PSPLIB j30, j60 and j120 with CranePM's solver parameters, j120 1 in 5; a metric outside check; report in ~/.local/share/cranepm/psplib/reports/
 	$(PY) python benchmarks/rcpsp_benchmark.py --every j120=5
 
-benchmark-scale: ## CranePM's own model on generated networks of 100, 200 and 400 tasks with the user's calendars and targets, and the project tree today; a metric outside check; report in ~/.local/share/cranepm/scale/reports/
+benchmark-scale: ## CranePM's own model on generated networks of 100, 200 and 400 tasks with the showcase's calendars and targets, never the user's; a metric outside check; report in ~/.local/share/cranepm/scale/reports/ (benchmarks/scale_benchmark.py --own-plan: a private run on your own plan)
 	$(PY) python benchmarks/scale_benchmark.py
 
 # Further targets, read only where their file is present; a clone without it has none.

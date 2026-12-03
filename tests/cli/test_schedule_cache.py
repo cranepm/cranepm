@@ -6,9 +6,15 @@ the solver's runs and set the day; the planted control gives every call its own 
 then fails.
 """
 
-from datetime import date, datetime, timezone
+import hashlib
+import json
+import pickle
 import re
+import sqlite3
+from contextlib import closing
+from datetime import date, datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -18,6 +24,7 @@ from cranepm.cli import main as cli_main
 from cranepm.cli import scheduling
 from cranepm.cli.scheduling import PROVISIONAL
 from cranepm.engine import pyjobshop_scheduler
+from cranepm.store.sqlite import SqliteRepository
 from datahome_builder import update_node, write_data_home
 from scratch_governance import PAPER
 
@@ -29,6 +36,7 @@ def status_shown(text: str, status: str) -> bool:
 
 TASK = "kvksfbxw"  # Review analysis, not started, in the fixture paper
 NOW = datetime(2026, 11, 16, 14, 0, tzinfo=timezone.utc)
+ZONE = ZoneInfo("America/New_York")
 
 
 @pytest.fixture()
@@ -133,16 +141,106 @@ def test_a_data_date_given_is_its_own_key(store: Path, solves: list[datetime], m
     assert [d.isoformat() for d in solves] == ["2026-11-16T14:00:00+00:00", "2026-11-16T15:00:00+00:00"]
 
 
-def test_a_cache_that_cannot_be_read_is_solved_again(store: Path, solves: list[datetime],
-                                                     monkeypatch: pytest.MonkeyPatch,
-                                                     capsys: pytest.CaptureFixture[str]) -> None:
+def cache_row(store: Path) -> tuple[str, str, str, str, str]:
+    """The cache's one row: its three key columns, its form and its body."""
+    with closing(sqlite3.connect(scheduling.cache_of(store))) as db:
+        (row,) = db.execute("SELECT source_digest, day, state_digest, form, body FROM schedule_cache").fetchall()
+    return row
+
+
+def plant_row(store: Path, body: str | bytes, form: str = scheduling.SCHEDULE_FORM) -> None:
+    """Put `body` in the cache's row under the key the solve wrote, as anyone who can compute the key could."""
+    with closing(sqlite3.connect(scheduling.cache_of(store))) as db, db:
+        db.execute("UPDATE schedule_cache SET form = ?, body = ?", (form, body))
+
+
+def test_the_cache_reads_back_the_schedule_the_solve_returned(
+        store: Path, solves: list[datetime], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read back by `Schedule`'s own field types: the same objects, each field of the same type, each instant
+    in the same zone, which `==` alone would not show (a StrEnum equals its text, an instant its UTC twin)."""
     day(monkeypatch, date(2026, 11, 16))
+    state = SqliteRepository(store).load_state()
+    solved = scheduling.day_schedule(state, None, store, ZONE)
+    read = scheduling._read(scheduling.cache_of(store), scheduling._key(state, None, ZONE))
+    assert repr(read) == repr(solved) and read == solved
+    assert solved.weeks[0].tzinfo == ZoneInfo("America/New_York")  # a named zone is among what reads back
+
+
+@pytest.mark.parametrize("body", ["not json", "{}", '{"data_date": "2026-11-16T14:00:00+00:00"}', b"\x80\x04."],
+                         ids=["not-json", "no-fields", "missing-fields", "bytes"])
+def test_a_cache_row_that_does_not_fit_its_form_is_solved_again(
+        store: Path, solves: list[datetime], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        body: str | bytes) -> None:
+    day(monkeypatch, date(2026, 11, 16))
+    run(capsys, "brief", TASK, "--db", str(store))
+    solved = run(capsys, "brief", TASK, "--db", str(store))
+    plant_row(store, body)
+    assert run(capsys, "brief", TASK, "--db", str(store)).startswith(PROVISIONAL)
+    assert run(capsys, "brief", TASK, "--db", str(store)) == solved
+    assert len(solves) == 2 and cache_row(store)[4] != body
+
+
+def test_a_cache_row_whose_body_drifted_from_the_schedule_form_is_solved_again(
+        store: Path, solves: list[datetime], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """A well-formed JSON body with one task's status out of `Status`, and one with a field the schedule lacks."""
+    day(monkeypatch, date(2026, 11, 16))
+    run(capsys, "brief", TASK, "--db", str(store))
+    solved = run(capsys, "brief", TASK, "--db", str(store))
+    for drift in ({"status": "bogus"}, {"surplus": 1}):
+        body = json.loads(cache_row(store)[4])
+        body["tasks"][TASK].update(drift)
+        plant_row(store, json.dumps(body))
+        assert run(capsys, "brief", TASK, "--db", str(store)).startswith(PROVISIONAL)
+        assert run(capsys, "brief", TASK, "--db", str(store)) == solved
+    assert len(solves) == 3
+
+
+def test_a_cache_file_that_is_not_the_cache_form_is_solved_again(
+        store: Path, solves: list[datetime], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    day(monkeypatch, date(2026, 11, 16))
+    run(capsys, "brief", TASK, "--db", str(store))
     first = run(capsys, "brief", TASK, "--db", str(store))
-    cache = scheduling.cache_of(store)
-    key = cache.read_bytes().split(b"\n", 1)[0]
-    cache.write_bytes(key + b"\nnot a pickle")
+    scheduling.cache_of(store).write_bytes(b"not a database")
+    assert run(capsys, "brief", TASK, "--db", str(store)).startswith(PROVISIONAL)
     assert run(capsys, "brief", TASK, "--db", str(store)) == first
     assert len(solves) == 2
+
+
+class Hostile:
+    """A pickle that runs code when loaded: it makes the file `marker`."""
+
+    def __init__(self, marker: Path) -> None:
+        self.marker = marker
+
+    def __reduce__(self) -> tuple[object, tuple[str, str]]:
+        return open, (str(self.marker), "w")
+
+
+@pytest.mark.parametrize("where", ["the-whole-file", "a-row-under-the-key"])
+def test_a_cache_that_would_run_code_under_pickle_is_data_and_solved_again(
+        store: Path, solves: list[datetime], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        tmp_path: Path, where: str) -> None:
+    """The hostile cache, in the form the previous cache took (its key line, then a pickle) or as the body of a
+    row under the key the solve wrote, which anyone can compute: no code runs, and the plan is solved again."""
+    day(monkeypatch, date(2026, 11, 16))
+    control = tmp_path / "control"
+    pickle.loads(pickle.dumps(Hostile(control)))
+    assert control.exists()  # positive control: under pickle, this payload runs code
+    marker = tmp_path / "marker"
+    payload = pickle.dumps(Hostile(marker))
+    run(capsys, "brief", TASK, "--db", str(store))
+    solved = run(capsys, "brief", TASK, "--db", str(store))
+    if where == "the-whole-file":
+        state = SqliteRepository(store).load_state()  # the previous cache's key line, as it computed it
+        key = hashlib.sha256(f"{scheduling._source_digest()}\nday 2026-11-16\n{state!r}".encode()).hexdigest()
+        scheduling.cache_of(store).write_bytes(key.encode() + b"\n" + payload)
+    else:
+        plant_row(store, payload)
+    assert run(capsys, "brief", TASK, "--db", str(store)).startswith(PROVISIONAL)
+    assert run(capsys, "brief", TASK, "--db", str(store)) == solved
+    assert not marker.exists() and len(solves) == 2
+    form, body = cache_row(store)[3:]
+    assert form == scheduling.SCHEDULE_FORM and json.loads(body)["tasks"]  # the solve replaced it
 
 
 def test_planted_a_key_that_differs_on_every_call_never_skips(

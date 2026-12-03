@@ -21,7 +21,8 @@ from cranepm.cli.datahome import read_data_home
 from cranepm.domain.model import DomainError, Project
 from cranepm.store.sqlite import SqliteRepository
 from datahome_builder import commit_all, git, point_governance, records, update_node, write_data_home, write_records
-from scratch_governance import PAPER, ROOT as FIXTURE_ROOT, TALK, fixture_golden, fixture_home, write_governance
+from scratch_governance import FIXTURE_ZONE, PAPER, ROOT as FIXTURE_ROOT, TALK, fixture_golden, fixture_home, write_governance
+from conftest import zone_named
 
 MARKED_BEFORE = ".cpm"  # the marker's name before the rename, literal, as places marked then hold it
 
@@ -572,6 +573,7 @@ def fixture_store(tmp_path: Path) -> Path:
     return db
 
 
+@zone_named(FIXTURE_ZONE)
 def test_project_tree_brief_here_from_a_nested_folder_finds_the_places_marker(
         fixture_store: Path, isolated_settings: Path) -> None:
     folder = place(isolated_settings, "papers/fx", f'project = "{PAPER}"\n')
