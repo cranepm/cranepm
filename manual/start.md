@@ -82,6 +82,12 @@ It sees you have no data home yet, so it starts with the root:
 
 Run `/cranepm:governance` again in any project's folder to bring that project in.
 
+Establishing the governance gives your agent grounds for decisions beyond the interview itself.
+As you work, explain why you settle a choice as you do. If a choice reveals something missing
+from the governance or principles, settle the gap with your agent. The resulting decision or
+refinement becomes part of the work that later sessions can build on. See [the decision tracing
+guide](decision-method.md#trace-a-decision-with-claude-code).
+
 ## The governance interview
 
 The interview drafts a project's purpose, intent and objectives with you, top down.

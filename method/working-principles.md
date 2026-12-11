@@ -8,6 +8,10 @@ When a decision reveals a limitation or conflict in the governing principles, br
 and proposed refinement to the human who holds authority over them, as step 3 of the decision
 method specifies.
 
+The interaction surface evolves with the capabilities of those working through it. As models
+develop, responsibilities can move between the model and the surrounding system. Evidence from
+their operation guides which mechanisms are retained, simplified, relocated or retired.
+
 The same principles apply when knowledge and work pass between people.
 
 ## The structure, top down

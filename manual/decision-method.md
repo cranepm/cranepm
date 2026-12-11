@@ -5,7 +5,10 @@
 
 The decision method gives agents a common way to derive choices from governance. The
 `/cranepm:trace-decision` skill applies that method explicitly to a particular choice, making the
-grounds of the decision available for inspection and subsequent work.
+grounds of the decision available for inspection and subsequent work. Use it to examine whether
+the choice needs additional evidence, can be derived from existing grounds or requires your
+judgment. A question returned to you includes the alternatives and the recommendation, so you
+can address what remains unsettled rather than repeat the investigation.
 
 In a project repository, you can ask in plain language:
 

@@ -5,6 +5,21 @@ Every release of CranePM is listed here, newest first, in the form of
 the Nth release of that day, as [SECURITY.md](SECURITY.md) says. The section of each release is its
 GitHub Release's notes.
 
+## [2026.12.11.2] - 2026-12-11
+
+### Changed
+
+- **The documentation shows how decisions are traced through the work.** The README and the manual's Why
+  CranePM page describe how a traced decision's record, in the commit that makes the change, names the
+  objective it serves, the governance version it derives from, its principles, evidence and alternatives, and
+  links to its later revision, acceptance or independent re-trace. Evaluating CranePM describes how an evaluator
+  can use those records to study how delegated work develops.
+- **The documentation describes governed delegation.** The README and the manual's Why CranePM page set
+  an agent's ability to make a choice apart from the authority to settle it, and describe how a review that refines
+  the governance or a principle carries forward to later decisions. Evaluating CranePM adds a research question on
+  delegation and oversight and relates CranePM to research on learning to defer, scalable oversight and process
+  supervision.
+
 ## [2026.12.11.1] - 2026-12-11
 
 ### Added

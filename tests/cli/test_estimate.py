@@ -162,5 +162,6 @@ def test_the_command_is_marked_beta_in_its_help_its_manual_row_and_its_changelog
     assert BETA in " ".join(cli("--help", check=True).stdout.split())
     assert [line for line in (REPO_ROOT / "manual" / "plan.md").read_text().splitlines()
             if line.startswith(COMMAND_ROW) and BETA in line]
-    unreleased = CHANGELOG.read_text().split("\n## [", 2)[1]
-    assert "`cranepm estimate`" in unreleased and BETA in " ".join(unreleased.split())
+    # its entry, in the newest section that names it: Unreleased until a release ships it, then that release's
+    entry = next(s for s in CHANGELOG.read_text().split("\n## [")[1:] if "`cranepm estimate`" in s)
+    assert BETA in " ".join(entry.split())

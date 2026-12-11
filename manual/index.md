@@ -9,7 +9,7 @@
 :end-before: <!-- Shared introduction: end -->
 ```
 
-CranePM runs locally. Work with your agent to [establish governance](governance.md), build a [plan](plan.md), and [delegate execution](onboard.md#sessions-start-from-the-project) within the configured Claude Code controls. Review the decisions that call for your judgment and carry them into subsequent work. The [evaluation](claims.md) connects this architecture to the evidence and research questions.
+CranePM runs locally. Work with your agent to [establish governance](governance.md), build a [plan](plan.md), and [delegate execution](onboard.md#sessions-start-from-the-project) within the configured Claude Code controls. Review the decisions that call for your judgment, explain the grounds of your answers, and carry the settled choices into subsequent work. The [evaluation](claims.md) connects this architecture to the evidence and research questions.
 
 ```{toctree}
 :caption: Understand
