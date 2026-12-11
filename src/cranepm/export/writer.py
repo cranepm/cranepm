@@ -43,7 +43,7 @@ def build_data_file(state: State, schedule: Schedule, baseline: Baseline | None 
         humanName=human_name(state),
         baseline=None if baseline is None else cm.BaselineRef(name=baseline.name,
                                                               savedAt=cm.Instant(instant(baseline.saved_at))),  # type: ignore[arg-type]
-        projects=[_project(p.id, p.title, p.goal, p.category, p.parent, schedule) for p in shown_projects],
+        projects=[_project(p.id, p.title, p.goal if p.on_this_machine else None, p.category, p.parent, schedule) for p in shown_projects],
         tasks=[_group(n, schedule, shown) if isinstance(n, Group) else _task(n, schedule, shown) for n in nodes],
         today=[i for i in schedule.today if i in shown],
         scheduleSpan=cm.ScheduleSpan(start=cm.Instant(instant(schedule.weeks[0])),  # type: ignore[arg-type]
@@ -57,7 +57,7 @@ def build_data_file(state: State, schedule: Schedule, baseline: Baseline | None 
     )
 
 
-def _project(pid: str, name: str, goal: str, category: str, parent: str | None,
+def _project(pid: str, name: str, goal: str | None, category: str, parent: str | None,
              schedule: Schedule) -> cm.Project:
     rollup = schedule.projects[pid]
     return cm.Project(

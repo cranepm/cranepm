@@ -12,7 +12,7 @@ carries the record of its own choices. -->
   planted fault it caught:
 - **Alternatives weighed**, each with what it follows and what it strains:
 - **Reason** for the choice:
-- **Marked-for-review** lines, for the maintainer's decisions the change takes:
+- **Decision** trailers of act `review`, for the maintainer's decisions the change takes:
 
 ## Sign-off
 

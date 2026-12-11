@@ -28,8 +28,8 @@ statement that names nothing above it while the level above holds more than one.
 names nothing above it, under a level of one statement, serves that one.
 
 A revision is drafted the same way, whole, as the file is to read after it, and checked by the same
-rule, with one more: a slug retired by an earlier revision is never reused, since tasks may cite it
-(`revision_problems`). Its trace, for the commit that records it, names each statement new or changed
+rule, with one more: a slug retired by an earlier revision is never reused for another statement, since tasks
+may cite it, and comes back only as the statement it was (`revision_problems`). Its trace, for the commit that records it, names each statement new or changed
 since the file's last version, by its text, its check or its level, with what it serves, and each slug
 the revision retires (`revision_trace`); cranepm/cli/revise.py reads the file's history and commits it.
 
@@ -79,7 +79,9 @@ TRACE = "Trace, for the commit that records this governance (GOVERNANCE.md holds
 NO_CHECK = "the objective has no check: every objective carries its check, how anyone could tell it holds"
 REVISION_TRACE = "Trace, for the commit that records this revision (GOVERNANCE.md holds the statements alone):"
 UNCHANGED = "- No statement is new, changed or retired.\n"
-RETIRED = "the slug was retired by an earlier revision, and a retired slug is never reused, since tasks may cite it"
+RETIRED = ("the slug was retired by an earlier revision, and a retired slug is never reused for another statement, "
+           "since tasks may cite it; it comes back only as the statement it was, its section, text and check as an "
+           "earlier version held them")
 EXISTS = "exists; a revision of it goes through --revise, which keeps every slug a task may cite"
 
 
@@ -202,11 +204,14 @@ def _served(draft: Draft, level: Level, statement: Drafted) -> tuple[str, ...]:
     return statement.serves or ((upper[0].slug,) if len(upper) == 1 else ())
 
 
-def revision_problems(draft: Draft, retired: Iterable[str]) -> list[str]:
+def revision_problems(draft: Draft, retired: Mapping[str, set[tuple[str, str, str]]]) -> list[str]:
     """Why a revision cannot be written beyond `problems`: each statement that takes a slug `retired`, one held by
-    an earlier version of the file and not by its last."""
-    gone = set(retired)
-    return [f"{level.heading} {s.slug!r}: {RETIRED}" for level in LEVELS for s in draft.level(level.key) if s.slug in gone]
+    an earlier version of the file and not by its last, as a statement none of those versions held under it, by its
+    section, text and check as `statements_in` reads them. A statement restored as an earlier version held it, as a
+    revision reverted and then made again restores it, means what the tasks citing it meant."""
+    after = statements_in(render(draft))
+    return [f"{level.heading} {s.slug!r}: {RETIRED}" for level in LEVELS for s in draft.level(level.key)
+            if s.slug in retired and after[s.slug] not in retired[s.slug]]
 
 
 def revision_trace(draft: Draft, before: Mapping[str, tuple[str, str, str]]) -> str:

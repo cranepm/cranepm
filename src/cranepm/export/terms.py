@@ -1,4 +1,4 @@
-"""The contract's terms that need no models: an instant's text form, the human role and its display
+"""The contract's terms that need no models: an instant's text form, the two roles and the human's display
 name. They live apart from the writer, whose generated models load Pydantic's schemas, so a
 command that only reads them starts without importing the writer."""
 
@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from cranepm.domain.model import State
 
 HUMAN_ROLE = "human"  # the human role's resource id
+AGENTS_ROLE = "agents"  # the agents role's resource id
 
 
 def instant(value: datetime | None) -> str | None:

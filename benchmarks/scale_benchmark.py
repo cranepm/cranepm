@@ -48,7 +48,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -68,12 +68,13 @@ from cranepm.domain.model import SLOTS_PER_HOUR, State, Status  # noqa: E402
 from cranepm.engine.errors import SolverError  # noqa: E402
 from cranepm.engine.objective import TIERS  # noqa: E402
 from cranepm.engine.weeks import QUARTERS  # noqa: E402
-from cranepm.engine.pyjobshop_scheduler import PyJobShopScheduler, SolverParameters  # noqa: E402
+from cranepm.engine.pyjobshop_scheduler import PyJobShopScheduler, SolverParameters, StageReport  # noqa: E402
 from cranepm.engine.translation import Start  # noqa: E402
 from cranepm.export.writer import export_json  # noqa: E402
 from networks import TASKS_PER_PROJECT, sized_state  # noqa: E402
 
 SIZES = (100, 200, 400)
+FIRST, PROVING = "first", "proving"  # a run's solves, as the scheduler's module docstring tells them apart
 DATA_DATE = datetime(2026, 11, 30, 14, 0, tzinfo=timezone.utc)  # a Monday morning in New York
 PROJECT_TREE = "the project tree today"
 OWN_PLAN = "own-plan"  # the name of a run on the user's own plan, beside the date
@@ -111,11 +112,13 @@ class Stage:
 
 @dataclass(frozen=True)
 class Result:
-    """One network solved: its size, the stages it reached, the error that stopped it if one did, and
-    the wall time of the stages and of the whole run, translation and dating included, and the sha256
-    of the exported schedule (None when no schedule came), with the deterministic seconds of the solve
-    that completes the starting schedule into the first stage's hint, and the wall time of the provisional
-    schedule (`PyJobShopScheduler.provisional`), the placement a brief shows before the solve ends."""
+    """One network solved: its size, the stages its first solve reached and those of its proving solve
+    (`proving`, empty when that did not run), the error that stopped it if one did, and the wall time of
+    every solve's stages (`solve_wall_seconds`, the proving solve's share of it `proving_wall_seconds`) and
+    of the whole run, translation and dating included, and the sha256 of the exported schedule (None when no
+    schedule came), with the deterministic seconds of the solve that completes the starting schedule into
+    the first stage's hint, and the wall time of the provisional schedule (`PyJobShopScheduler.provisional`),
+    the placement a brief shows before the solve ends."""
 
     network: str
     seed: int | None
@@ -131,6 +134,8 @@ class Result:
     provisional_wall_seconds: float = 0.0
     commands: list["CommandTime"] | None = None
     settings: str | None = None
+    proving: list[Stage] = field(default_factory=list)
+    proving_wall_seconds: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -199,16 +204,22 @@ def command_times(home: Path) -> list[CommandTime]:
 
 
 class TimedScheduler(PyJobShopScheduler):
-    """CranePM's scheduler, unchanged, with the wall time of its stages recorded."""
+    """CranePM's scheduler, unchanged, with each solve of its last run recorded in `solves`, in order, as its
+    stages and their wall time: the first solve, then the proving solve when it ran. Each solve's stages are
+    taken as it ends, since a proving solve that raises leaves its own in `stages`."""
 
-    solve_wall = 0.0
+    solves: list[tuple[list[StageReport], float]] = []
+
+    def schedule(self, state, data_date, zones):
+        self.solves = []
+        return super().schedule(state, data_date, zones)
 
     def _solve(self, tr, zone):
         started = time.perf_counter()
         try:
             return super()._solve(tr, zone)
         finally:
-            self.solve_wall = time.perf_counter() - started
+            self.solves.append((list(self.stages), time.perf_counter() - started))
 
 
 def solve(network: str, seed: int | None, state: State, dd: datetime,
@@ -229,10 +240,16 @@ def solve(network: str, seed: int | None, state: State, dd: datetime,
     if error is None:
         sha = hashlib.sha256(export_json(state, schedule).encode()).hexdigest()
     open_tasks = sum(t.status in (Status.NOT_STARTED, Status.IN_PROGRESS) for t in state.tasks)
+    [(first, _), *proving] = scheduler.solves
     return Result(network, seed, len(state.tasks), open_tasks, sum(len(t.dependencies) for t in state.tasks),
-                  [Stage(s.tier, s.status, s.value, s.bound, s.deterministic_seconds) for s in scheduler.stages],
-                  error, scheduler.solve_wall, wall, sha,
-                  0.0 if scheduler.completion is None else scheduler.completion.deterministic_seconds, provisional)
+                  stages(first), error, sum(seconds for _, seconds in scheduler.solves), wall, sha,
+                  0.0 if scheduler.completion is None else scheduler.completion.deterministic_seconds, provisional,
+                  proving=[s for reports, _ in proving for s in stages(reports)],
+                  proving_wall_seconds=sum(seconds for _, seconds in proving))
+
+
+def stages(reports: Sequence[StageReport]) -> list[Stage]:
+    return [Stage(s.tier, s.status, s.value, s.bound, s.deterministic_seconds) for s in reports]
 
 
 def read_user(home: Path) -> State:
@@ -244,7 +261,7 @@ def example_user_toml(dd: datetime) -> str:
     """The showcase's user.toml as `cranepm example` writes it in the week of `dd` (in the showcase's zone), so its
     calendars meet the data date as they meet the day it is written."""
     with tempfile.TemporaryDirectory() as scratch:
-        home = write_example(Path(scratch) / "example", today=dd.astimezone(showcase_zone()).date())
+        home = write_example(Path(scratch) / "example", today=dd.astimezone(showcase_zone()).date(), baseline=False)
         return (home / "user.toml").read_text()
 
 
@@ -305,6 +322,7 @@ def read_results(path: Path) -> list[Result]:
         return []
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     return [Result(**{**r, "stages": [Stage(**s) for s in r["stages"]],
+                      "proving": [Stage(**s) for s in r.get("proving", [])],
                       "commands": None if r.get("commands") is None else [CommandTime(**c) for c in r["commands"]]})
             for r in rows]
 
@@ -313,8 +331,9 @@ def read_results(path: Path) -> list[Result]:
 
 
 def stopped_early(result: Result) -> bool:
-    """Whether a stage stopped before proving its optimum within the work limit, or no schedule came."""
-    return result.error is not None or any(s.status != "OPTIMAL" for s in result.stages)
+    """Whether a stage of any solve stopped before proving its optimum within the work limit, or no schedule came:
+    the run's schedule is not proven optimal (`PyJobShopScheduler.optimal`)."""
+    return result.error is not None or any(s.status != "OPTIMAL" for s in [*result.stages, *result.proving])
 
 
 def solver_line(parameters: SolverParameters, start: Start) -> str:
@@ -346,7 +365,9 @@ def report(results: Sequence[Result], inputs: str, dd: datetime, machine_text: s
         "",
         *([f"Load: {load_text}.", ""] if load_text else []),
         f"{solver_line(parameters, start)}; networks solved one at a time. Wall is the whole run, translation and dating included; stages wall is the solver's "
-        "stages alone; provisional wall is the provisional schedule's, what a brief takes to place the plan "
+        "stages alone, of every solve: the first and, when its every stage ends optimal over a horizon shorter than "
+        "the proven one, the proving solve over that horizon, whose stages det-s and every stage optimal count too; "
+        "provisional wall is the provisional schedule's, what a brief takes to place the plan "
         "before its solve ends.",
         "",
         "## Summary by size",
@@ -358,7 +379,7 @@ def report(results: Sequence[Result], inputs: str, dd: datetime, machine_text: s
     networks = list(dict.fromkeys(r.network for r in results))
     for network in networks:
         mine = [r for r in results if r.network == network]
-        det = [sum(s.deterministic_seconds for s in r.stages) for r in mine]
+        det = [sum(s.deterministic_seconds for s in [*r.stages, *r.proving]) for r in mine]
         lines.append("| " + " | ".join([
             network, str(len(mine)), ", ".join(str(n) for n in sorted({r.tasks for r in mine})),
             f"{statistics.fmean(r.open_tasks for r in mine):.0f}",
@@ -382,20 +403,25 @@ def report(results: Sequence[Result], inputs: str, dd: datetime, machine_text: s
         "",
         "## Every network, stage by stage",
         "",
-        "Each stage: status, value, bound, deterministic seconds.",
+        f"Each stage: status, value, bound, deterministic seconds. A row for each solve: the {FIRST} solve's, and the "
+        f"{PROVING} solve's beneath it when that ran; stages wall is that solve's, and wall the whole run's.",
         "",
-        "| network | seed | tasks | open | " + " | ".join(tiers) + " | stages wall-s | wall-s |",
-        "|---|---|---|---|" + "---|" * len(tiers) + "---|---|",
+        "| network | seed | solve | tasks | open | " + " | ".join(tiers) + " | stages wall-s | wall-s |",
+        "|---|---|---|---|---|" + "---|" * len(tiers) + "---|---|",
     ]
     for r in results:
-        by_tier = {s.tier: s for s in r.stages}
-        cells = [f"{s.status} {s.value} (bound {s.bound:g}) {s.deterministic_seconds:.2f}" if (s := by_tier.get(t))
-                 else "-" for t in tiers]
-        lines.append("| " + " | ".join([r.network, "-" if r.seed is None else str(r.seed), str(r.tasks),
-                                        str(r.open_tasks), *cells, f"{r.solve_wall_seconds:.2f}",
-                                        f"{r.wall_seconds:.2f}"]) + " |")
+        solves = [(FIRST, r.stages, r.solve_wall_seconds - r.proving_wall_seconds)]
+        if r.proving:
+            solves.append((PROVING, r.proving, r.proving_wall_seconds))
+        for solve_name, solved, solve_wall in solves:
+            by_tier = {s.tier: s for s in solved}
+            cells = [f"{s.status} {s.value} (bound {s.bound:g}) {s.deterministic_seconds:.2f}"
+                     if (s := by_tier.get(t)) else "-" for t in tiers]
+            lines.append("| " + " | ".join([r.network, "-" if r.seed is None else str(r.seed), solve_name,
+                                            str(r.tasks), str(r.open_tasks), *cells, f"{solve_wall:.2f}",
+                                            f"{r.wall_seconds:.2f}"]) + " |")
         if r.error:
-            lines.append(f"| | | | | {r.error} |" + " |" * (len(tiers) + 1))
+            lines.append(f"| | | | | | {r.error} |" + " |" * (len(tiers) + 1))
     lines.append("")
     return "\n".join(lines)
 
@@ -408,11 +434,19 @@ TIER_HOURS = {**{tier: (SLOTS_PER_HOUR, "late") for tier in LATENESS},
               "weekly-target shortfall": (QUARTERS * SLOTS_PER_HOUR, "short")}
 
 
+def dated_solve(result: Result) -> tuple[str, list[Stage]]:
+    """The solve whose schedule a run dates, by name, and its stages: the proving solve when it ran, else the
+    first, as `PyJobShopScheduler.optimal` reads them. A run that raised dates no schedule, since a solve that
+    raises, the proving one included, ends the run (`PyJobShopScheduler.schedule`); it gives the first solve's
+    stages, those the run reached before any proving solve began."""
+    return (PROVING, result.proving) if result.proving and result.error is None else (FIRST, result.stages)
+
+
 def stage_rows(tree: Result) -> list[str]:
-    """The project tree's stages in the objective's order, as rows of stage, proven best and result: each tier the
-    plan has, whether its solve proved its value the least possible, and that value in hours; a tier the plan has
-    nothing for, none."""
-    reached = {s.tier: s for s in tree.stages}
+    """The project tree's stages in the objective's order, as rows of stage, proven best and result, from the solve
+    whose schedule the run dates (`dated_solve`): each tier the plan has, whether that solve proved its value the
+    least possible, and that value in hours; a tier the plan has nothing for, none."""
+    reached = {s.tier: s for s in dated_solve(tree)[1]}
     rows = []
     for tier in (t.name for t in TIERS):
         stage = reached.get(tier)
@@ -429,12 +463,23 @@ def stage_rows(tree: Result) -> list[str]:
     return rows
 
 
+def stages_source(tree: Result) -> str:
+    """The line that names the solve `stage_rows` takes its stages from, and whether the run dated a schedule."""
+    if tree.error is not None:
+        return (f"Each stage's result is the {FIRST} solve's, as far as it reached; the run stopped with no schedule, "
+                "since a solve ended short of one within the work limit, so CranePM dates none.")
+    if dated_solve(tree)[0] == PROVING:
+        return (f"Each stage's result is the {PROVING} solve's, over the proven horizon, which ran because every stage "
+                f"of the {FIRST} solve ended optimal; its schedule is the one CranePM dates.")
+    return f"Each stage's result is the {FIRST} solve's, the run's only solve; its schedule is the one CranePM dates."
+
+
 def plan_summary(tree: Result, dd: datetime, machine_text: str, day: date, parameters: SolverParameters = SolverParameters(),
                  start: Start = None, load_text: str = "") -> str:
     """The publishable summary of a run on the user's own plan: the project tree's size, the wall time of its
     solve and of its provisional schedule, and the slowest brief right after a change and the brief once the
-    solve has ended (`command_times`), and each stage's result (`stage_rows`); nothing that names a task, a
-    setting or a calendar."""
+    solve has ended (`command_times`), and each stage's result from the solve whose schedule the run dates, which
+    it names (`stage_rows`, `stages_source`); nothing that names a task, a setting or a calendar."""
     commands = tree.commands or []
     after = max(c.seconds for c in commands if c.when == AFTER_CHANGE)
     solved = next(c.seconds for c in commands if c.when == SOLVED)
@@ -461,6 +506,8 @@ def plan_summary(tree: Result, dd: datetime, machine_text: str, day: date, param
         f"| {tree.provisional_wall_seconds:.2f} | {after:.2f} | {solved:.2f} |",
         "",
         "## Summary by stage",
+        "",
+        stages_source(tree),
         "",
         "| stage | proven best | result |",
         "|---|---|---|",

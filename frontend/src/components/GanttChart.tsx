@@ -199,11 +199,17 @@ function GanttChartInner({ isVisible, scrollTrigger, showToday = true }: { isVis
   // when the scale or the origin changes (a resize, a drag of the label column, a filter), and moves
   // it only on a step, a zoom, or showing the tab. A ref, so a scroll re-renders nothing.
   const edge = useRef<{ date: string; days: number } | null>(null);
+  // Where the chart last scrolled the area to, as the browser holds it. The browser keeps the scroll in
+  // whole device pixels, so the scroll event a placement causes reads up to a pixel short of the edge;
+  // noted as the edge, that loss would add up over each width a drag or a resize passes through.
+  const placed = useRef<number | null>(null);
   const getDateLeftRef = useRef(getDateLeft);
   useLayoutEffect(() => {
     getDateLeftRef.current = getDateLeft;
     const el = chartAreaRef.current;
-    if (el && edge.current) el.scrollLeft = getDateLeft(edge.current.date) + edge.current.days * effectivePxPerDay;
+    if (!el || !edge.current) return;
+    el.scrollLeft = getDateLeft(edge.current.date) + edge.current.days * effectivePxPerDay;
+    placed.current = el.scrollLeft;
   }, [getDateLeft, effectivePxPerDay]);
 
   // Scrolls the start of the period holding the focus date to the task column's edge (hour 0 at
@@ -214,6 +220,7 @@ function GanttChartInner({ isVisible, scrollTrigger, showToday = true }: { isVis
     const scroll = () => {
       edge.current = { date: focusPeriod.start, days: 0 };
       el.scrollLeft = getDateLeftRef.current(focusPeriod.start);
+      placed.current = el.scrollLeft;
     };
     scroll();
     // An element shown from display:none has no scroll dimensions until a full frame has
@@ -226,10 +233,13 @@ function GanttChartInner({ isVisible, scrollTrigger, showToday = true }: { isVis
     return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2!); };
   }, [focusPeriod, isVisible, scrollTrigger]);
 
-  /** Notes the date at the task column's edge, from a scroll at the current scale: a scroll the browser
-   *  makes after a resize, before the scale follows the new width, is not the reader's and is skipped. */
+  /** Notes the date at the task column's edge, from the reader's scroll at the current scale. Two scrolls
+   *  are not the reader's and are skipped: the browser's after a resize, before the scale follows the new
+   *  width, and the chart's own placement, so the edge it placed stays exact. */
   const noteEdge = (el: HTMLElement) => {
     if (el.clientWidth > 0 && Math.abs(el.clientWidth - chartAreaWidth) >= 1) return;
+    if (el.scrollLeft === placed.current) return;
+    placed.current = null;
     edge.current = { date: globalOriginDate, days: el.scrollLeft / effectivePxPerDay };
   };
 

@@ -57,7 +57,9 @@ cranepm edit rym2k4c0 deadline=            # an empty value removes the field
 
 Fields are given as `field=value` words. Lists take commas (`serves=a,b`); a dependency takes an
 optional lag in working hours after a colon; `deadline` and `usage` take JSON. Every change is
-checked before it is written: a mistake leaves the file as it was and says what is wrong. Each change
+checked before it is written: a mistake leaves the file as it was and says what is wrong. When your plan
+does not load, say after a GOVERNANCE.md lost an objective its open tasks serve, a change that mends one
+of the broken nodes is written and names what is still broken, so you mend them one at a time. Each change
 is committed in the data home, with `--note` as the commit's body. Two changes made at once take
 turns: the second waits for the first, up to thirty seconds, then stops with nothing written. `cranepm add`
 prints the new node's id. `cranepm edit` can change a node's kind, so a group that grows a why of its own
@@ -76,8 +78,10 @@ cranepm status rym2k4c0 done --note "submitted to the advisor"
 ```
 
 `cranepm status` sets the actual start and finish from the clock (or `--at`), and commits the change in
-the data home. In a repository onboarded to CranePM, commits report progress on their own: see
-[Commits report progress](onboard.md#commits-report-progress).
+the data home. A done task keeps the objectives it served; when you reopen one whose objectives your
+`GOVERNANCE.md` no longer holds, it names the ones it holds now, and you give them with the status:
+`cranepm status rym2k4c0 in_progress serves=chapters-hold`. In a repository onboarded to CranePM,
+commits report progress on their own: see [Commits report progress](onboard.md#commits-report-progress).
 
 ## Reading the plan
 
@@ -88,10 +92,10 @@ the data home. In a repository onboarded to CranePM, commits report progress on 
 | `cranepm find <words>` | The nodes whose words contain every word given. |
 | `cranepm health` | What is late, will miss its deadline, is at risk or has slipped; budgets; each week's hours. |
 | `cranepm what-if <changes>` | What would move if you made a change; nothing is stored. |
+| `cranepm estimate [type=… owner=… hours=…]` | How long done work took against its estimate, by task type and owner, recent work counting more, with the time a landing by `cranepm merge` took apart, and the estimate a new task's hours suggest, close to its hours until your done work earns a correction; nothing is stored. Beta: it suggests and never changes your plan's dates, and its ratios are under test; observed on the maintainer's own plan only, at three cut-offs in 2026-11 and 2026-12 and not reproducible by others, ratios from the work done before a cut-off put the total hours of the work done after it within 5 to 35% of the time it took, where the estimates as written ran three to four times over, though a single task's suggestion is still typically off by a factor of two. |
 | `cranepm diff <before> <after>` | What changed between two git revisions of your data home. |
 | `cranepm baseline save <name>` | Freezes today's schedule, to compare against later. |
 
-The schedule is solved once a day and reused, so these answer at once; a change to your plan solves
-it again. A brief never waits for that solve: until it ends, a brief shows the plan as it stands with
+For `cranepm brief`, `cranepm health` and `cranepm find`, the schedule is solved once a day and reused; a change to your plan solves it again. A brief given no `--data-date` never waits for that solve: until it ends, a brief shows the plan as it stands with
 provisional schedule figures, the solver's starting placement, and says so in its first line, while the
 solve runs in the background. `cranepm health` and `cranepm find` wait for it.

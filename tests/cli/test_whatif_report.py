@@ -5,30 +5,24 @@ report's form and that the data home is left as it was.
 """
 
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from datahome_builder import commit_all, git, write_data_home
+from datahome_builder import committed_data_home
+from scratch_git import git
 from scratch_governance import FIXTURE_ZONE
 from conftest import zone_named
 from cranepm import TECHNICAL_NAME
+from conftest import cli
 
-ROOT = Path(__file__).resolve().parents[2]
 DATA_DATE = "2026-11-16T14:00:00Z"
 pytestmark = zone_named(FIXTURE_ZONE)
 
 
-def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)], capture_output=True, text=True,
-                          cwd=ROOT)
-
-
 @pytest.fixture()
 def home(tmp_path: Path) -> Path:
-    built = write_data_home(tmp_path / "data")
-    commit_all(built, "fixture as a data home")
+    built = committed_data_home(tmp_path / "data")
     return built
 
 

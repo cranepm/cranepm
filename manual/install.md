@@ -49,6 +49,8 @@ dashboard's address without opening it, and `--port` serves it at a port of your
 | The lock one solve at a time holds | beside the store, `cranepm.db.schedule.lock` |
 | The dashboard's export | beside the store, `dashboard-data.json` |
 
-The store and the schedule cache are rebuilt whenever a file they were built from changes, in the data
-home or a project's GOVERNANCE.md, and `cranepm dashboard` writes the export afresh each time; you
+The store is rebuilt by `cranepm load`, and by `cranepm brief`, `cranepm roadmap` and `cranepm dashboard`
+whenever a file it was built from changes, in the data home or a project's GOVERNANCE.md; other commands,
+such as `cranepm health` and `cranepm find`, read it as last built. The schedule cache is solved again
+when the plan in the store changes, and `cranepm dashboard` writes the export afresh each time; you
 never edit them, and deleting them loses nothing.

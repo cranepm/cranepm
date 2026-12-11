@@ -1,19 +1,29 @@
 wv0fmx0q  Draft talk outline
-Project   : ta3jcmwy  Fixture talk
-Status    : not_started
-Owner     : human
-Type      : talks
-Hours     : 4
-Remaining : none
-To start  : cranepm status wv0fmx0q in_progress
+Status     : not_started
+Owner      : human
+Est. Hours : 4
+Project    : ta3jcmwy  Fixture talk
+Serves     : talk-given
+Type       : talks
+Remaining  : none
+To start   : cranepm status wv0fmx0q in_progress
 
 WHY
-Purpose: Decide what the talk claims before slides exist.
-Goal (ta3jcmwy): Present the paper's result at the group meeting, so the contract carries a dependency between projects.
-Serves: talk-given. The talk is given at the group meeting
+Decide what the talk claims before slides exist.
 
 DONE WHEN
-Outline in the talk notes.
+- Outline in the talk notes.
+
+GOAL
+Present the paper's result at the group meeting, so the contract carries a dependency between projects.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/tk/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit wv0fmx0q, when the task itself is wrong
+Report     : cranepm report wv0fmx0q, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : Mon 2026-11-16 09:00 EST

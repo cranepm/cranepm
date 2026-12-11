@@ -1,6 +1,6 @@
 """Every workflow under .github/workflows runs only in cranepm/cranepm, and the checks workflow runs the full
-tier on Ubuntu and macOS by every supported Python, on each pull request and each push to main; the package's
-classifiers name the Pythons the checks run.
+tier on Ubuntu and macOS by every supported Python, on each pull request and each push to main, with macOS's
+cells alone gating; the package's classifiers name the Pythons the checks run.
 
 A fork with Actions enabled would run a job that has no condition, so each job's `if:` is exactly GUARD,
 the repository's name, or GUARD and the one event the job runs on (EVENT_ONLY), and nothing else. The
@@ -8,11 +8,14 @@ supported Pythons run from the floor of requires-python (pyproject.toml) to the 
 development environment (environment.yml), so the matrix follows either when it moves. Each cell's environment
 is environment.yml as setup-miniconda's python-version patches it (SETUP, whose patch replaces each python spec
 that PYTHON_SPEC matches with the matrix's), so environment.yml holds one python spec, and each cell's patched
-environment names its own Python alone (environment_problems). Public main changes
+environment names its own Python alone (environment_problems). macOS is the system CranePM supports, so its cells
+alone can fail the run and the README's badge, and every other system's cell runs for information, its failure
+shown in its own job and never failing the run (GATED, the full job's continue-on-error). Public main changes
 only by release commits, so its pushes run the full tier and show each release's status (TRIGGERS); the commit
 form is a contributor's, checked on pull requests alone (COMMITS_ONLY); and each push to main is its own
 concurrency group, so a later release never cancels an earlier one's run. The package names each Python of
-the matrix in a classifier (PYTHON_CLASSIFIER), and no other, which PyPI shows and the README's badge reads. Each check is seen failing on a
+the matrix in a classifier (PYTHON_CLASSIFIER), and no other, which PyPI shows and the README's badge reads. The full
+tier runs on each runner's own count of workers (FULL_RUN), a runner being the checks' alone. Each check is seen failing on a
 plant in a copy of a workflow.
 """
 
@@ -23,15 +26,19 @@ from typing import Any
 
 import pytest
 import yaml
+from repository_files import PYPROJECT, PYPROJECT_FILE
+from session_machine import REPO_ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
-WORKFLOWS = ROOT / ".github" / "workflows"
+WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 CHECKS = WORKFLOWS / "checks.yml"
 GUARD = "github.repository == 'cranepm/cranepm'"
 # A job that runs on only one of its workflow's events: the guard, and that event, nothing more.
 EVENT_ONLY = re.compile(re.escape(GUARD) + r" && github\.event_name == '[a-z_]+'")
 # Ubuntu named, as the newest its Playwright has a chromium for; no Windows job (CONTRIBUTING.md's platform notes)
 SYSTEMS = ["ubuntu-24.04", "macos-latest"]
+# The supported system, whose cells alone gate: every other system's cell continues on error, for information.
+GATING = "macos-latest"
+GATED = "${{ matrix.os != '" + GATING + "' }}"
 # v4 is the first whose python-version patch replaces the environment file's python spec (its commit c1f73e58d);
 # v3 appended a second one, which no environment solves.
 SETUP = "conda-incubator/setup-miniconda@v4"
@@ -39,6 +46,8 @@ PYTHON_SPEC = re.compile(r"^(.*::)?python($|[\s=<>!|])", re.I)  # setup-minicond
 TRIGGERS = {"pull_request": None, "push": {"branches": ["main"]}}
 COMMITS_ONLY = f"{GUARD} && github.event_name == 'pull_request'"
 PYTHON_CLASSIFIER = re.compile(r"Programming Language :: Python :: (3\.\d+)")
+# A runner is the checks' alone, so it runs the tests on each runner's own count of workers (the Makefile's TEST_WORKERS).
+FULL_RUN = "make full TEST_WORKERS=auto"
 
 
 def workflows() -> list[Path]:
@@ -59,9 +68,9 @@ def unguarded(text: str) -> list[str]:
 
 def supported() -> list[str]:
     """Each minor version from requires-python's floor to the development environment's Python."""
-    floor = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["requires-python"]
+    floor = PYPROJECT["project"]["requires-python"]
     low = re.fullmatch(r">=\s*3\.(\d+)", floor)
-    pins = [d for d in yaml.safe_load((ROOT / "environment.yml").read_text())["dependencies"]
+    pins = [d for d in yaml.safe_load((REPO_ROOT / "environment.yml").read_text())["dependencies"]
             if isinstance(d, str) and re.fullmatch(r"python=3\.\d+", d)]
     assert low and len(pins) == 1, f"no floor in {floor!r} or no one python pin in environment.yml"
     high = int(pins[0].split(".")[1])
@@ -78,6 +87,9 @@ def matrix_problems(text: str) -> list[str]:
         found.append("one failing cell cancels the others")
     if full.get("runs-on") != "${{ matrix.os }}":
         found.append("full does not run on the matrix's system")
+    if full.get("continue-on-error") != GATED:
+        found.append(f"full's continue-on-error is {full.get('continue-on-error')!r}, not {GATED!r}: "
+                     f"{GATING}'s cells alone gate")
     steps = full.get("steps", [])
     setup = [s.get("with", {}) for s in steps if s.get("uses") == SETUP]
     if len(setup) != 1 or setup[0].get("python-version") != "${{ matrix.python }}" \
@@ -86,8 +98,8 @@ def matrix_problems(text: str) -> list[str]:
     runs = [s.get("run", "") for s in steps]
     if not any("sys.version_info" in r and "${{ matrix.python }}" in r for r in runs):
         found.append("no step checks that the environment runs the matrix's Python")
-    if "make full" not in runs:
-        found.append("full does not run make full")
+    if FULL_RUN not in runs:
+        found.append(f"full does not run {FULL_RUN}")
     return found
 
 
@@ -154,13 +166,13 @@ def test_the_checks_run_every_supported_python() -> None:
 
 
 def test_each_cell_gets_the_matrix_python_from_environment_yml() -> None:
-    environment = (ROOT / "environment.yml").read_text()
+    environment = (REPO_ROOT / "environment.yml").read_text()
     assert "python=3.14" in environment  # the positive control: the development environment's pin is read
     assert environment_problems(environment, CHECKS.read_text()) == []
 
 
 def test_the_classifiers_name_each_python_the_checks_run() -> None:
-    pyproject = (ROOT / "pyproject.toml").read_text()
+    pyproject = PYPROJECT_FILE.read_text()
     assert "Programming Language :: Python :: 3.12" in pyproject  # the positive control: the classifiers are read
     assert classifier_problems(pyproject, CHECKS.read_text()) == []
 
@@ -194,8 +206,13 @@ MATRIX = {
     "macOS dropped": ("        os: [ubuntu-24.04, macos-latest]\n", "        os: [ubuntu-24.04]\n"),
     "Ubuntu unnamed": ("        os: [ubuntu-24.04, macos-latest]\n", "        os: [ubuntu-latest, macos-latest]\n"),
     "fail-fast": ("      fail-fast: false\n", ""),
+    "Ubuntu gating": (f"    continue-on-error: {GATED}\n", ""),
+    "macOS not gating": (f"    continue-on-error: {GATED}\n", "    continue-on-error: true\n"),
+    "Ubuntu gating, macOS not": (f"    continue-on-error: {GATED}\n",
+                                 "    continue-on-error: ${{ matrix.os == 'macos-latest' }}\n"),
     "the environment's own Python": ("          python-version: ${{ matrix.python }}\n", ""),
     "no version check": ("sys.version_info", "sys.platform"),
+    "the machine's default workers": (f"      - run: {FULL_RUN}\n", "      - run: make full\n"),
 }
 
 
@@ -234,7 +251,7 @@ ENVIRONMENT = {
 @pytest.mark.parametrize("plant", ENVIRONMENT)
 def test_a_planted_environment_fault_is_found(plant: str) -> None:
     where, old, new = ENVIRONMENT[plant]
-    texts = {"environment.yml": (ROOT / "environment.yml").read_text(), "checks.yml": CHECKS.read_text()}
+    texts = {"environment.yml": (REPO_ROOT / "environment.yml").read_text(), "checks.yml": CHECKS.read_text()}
     assert old in texts[where]
     texts[where] = texts[where].replace(old, new, 1)
     assert environment_problems(texts["environment.yml"], texts["checks.yml"]) != []
@@ -253,7 +270,7 @@ CLASSIFIERS = {
 @pytest.mark.parametrize("plant", CLASSIFIERS)
 def test_a_planted_classifier_fault_is_found(plant: str) -> None:
     where, old, new = CLASSIFIERS[plant]
-    texts = {"pyproject.toml": (ROOT / "pyproject.toml").read_text(), "checks.yml": CHECKS.read_text()}
+    texts = {"pyproject.toml": PYPROJECT_FILE.read_text(), "checks.yml": CHECKS.read_text()}
     assert old in texts[where]
     texts[where] = texts[where].replace(old, new, 1)
     assert classifier_problems(texts["pyproject.toml"], texts["checks.yml"]) != []

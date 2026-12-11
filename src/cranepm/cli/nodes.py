@@ -13,7 +13,7 @@ writer writes and `cranepm fmt` restores:
 - JSON with `, ` and `: ` between items, characters as they are, and whole numbers without
   a decimal point (8, not 8.0).
 
-    {"id": "k7qdm3vx", "kind": "project", "title": "A demonstration project", "governance": "~/work/code/demo/GOVERNANCE.md", "category": "research", "places": ["code/demo"]}
+    {"id": "k7qdm3vx", "kind": "project", "title": "A demonstration project", "governance": "workspace:code/demo/GOVERNANCE.md", "category": "research", "places": ["code/demo"]}
     {"id": "rym2k4c0", "kind": "task", "title": "Write the draft", "parent": "k7qdm3vx", "purpose": "...", ...}
 """
 
@@ -24,6 +24,7 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from cranepm import TECHNICAL_NAME
 from cranepm.cli.inputs import InputError, short
 from cranepm.domain.model import (
     Deadline,
@@ -45,6 +46,10 @@ if TYPE_CHECKING:
 NODES_FILE = "nodes.jsonl"
 KINDS = ("project", "group", "task")
 DEFAULTS = (False, [], {}, None)
+MOVED_POINTER = ("a pointer by a path of the home folder or the disk is lost when the workspace moves; on a machine where it "
+                 "is found, `cranepm fmt` records it relative to the workspace")
+MOVED_PLACE = ("onboard the folder it lies in now, `" + TECHNICAL_NAME + " onboard <workspace>/{place} --project {id}`, "
+               "which records that place and points to its GOVERNANCE.md")
 INSTANT_FORM = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -147,6 +152,30 @@ def upgraded(text: str) -> tuple[str, int]:
     return "".join(lines), moved
 
 
+def pointers_moved(text: str, home: Path, workspace: Path | None) -> tuple[str, int]:
+    """`text`, the contents of a nodes.jsonl, with each project's governance pointer that names a GOVERNANCE.md
+    in the data home `home` or the `workspace` by a path of the home folder or the disk moved to the form relative
+    to it (`recorded_pointer`, cranepm/cli/governance.py) (`cranepm fmt`), and how many it moved. Every other line
+    is kept as it is."""
+    from cranepm.cli.governance import recorded_pointer  # its module imports cranepm.cli.inputs
+
+    lines: list[str] = []
+    moved = 0
+    for line in text.splitlines(keepends=True):
+        try:
+            raw = json.loads(line)
+        except json.JSONDecodeError:
+            raw = None
+        if isinstance(raw, dict) and raw.get("kind") == "project" and isinstance(raw.get("governance"), str):
+            pointer = recorded_pointer(raw["governance"], home, workspace)
+            if pointer != raw["governance"]:
+                raw["governance"] = pointer
+                line = json.dumps(raw, ensure_ascii=False) + "\n"
+                moved += 1
+        lines.append(line)
+    return "".join(lines), moved
+
+
 def check_tree_of(records: Iterable[Mapping[str, Any]], where: str) -> None:
     """The tree's rules over the nodes alone, with no file read."""
     records = list(records)
@@ -198,23 +227,61 @@ def canonical_text(records: Iterable[Mapping[str, Any]]) -> str:
     return "".join(f"{line}\n" for line in lines)
 
 
-def domain_nodes(records: Iterable[Mapping[str, Any]], where: str,
-                 home: Path | None = None) -> tuple[list[Project], list[Group], list[Task]]:
+def domain_nodes(records: Iterable[Mapping[str, Any]], where: str, home: Path | None = None,
+                 read_governance: bool = True,
+                 governance: Mapping[Path, str] | None = None) -> tuple[list[Project], list[Group], list[Task]]:
     """The domain's nodes for checked records. A project's governance is read from the GOVERNANCE.md
-    its pointer names (cranepm/cli/governance.py), a relative one in the data home `home`; every project
-    whose governance cannot be read is named in one error, a line each."""
-    from cranepm.cli.governance import governance_path, read_governance_file  # its module imports cranepm.cli.inputs
+    its pointer names (cranepm/cli/governance.py), a relative one in the data home `home`, unless the
+    project is not on this machine, which loads without it: its pointer is relative to the workspace, the
+    folder it names is absent, and no marker under the workspace names the project, since a marker elsewhere
+    is the project's repository moved within the workspace. Every project whose governance cannot be read is
+    named in one error, a line each. With `read_governance` false, no project's governance is read, and each
+    is built as one not on this machine is, so the rest is checked as the load checks it with no file read
+    beyond the records (the data home's commit hook, cranepm/cli/hook.py). `governance` gives the text of each
+    GOVERNANCE.md it names by its resolved path, read in place of the file: the text a writer is about to write
+    there (cranepm/cli/revise.py)."""
+    # their modules import cranepm.cli.inputs, and places this one
+    from cranepm.cli.datahome import read_settings
+    from cranepm.cli.governance import folder_absent, governance_path, read_governance_file
+    from cranepm.cli.places import Marker, find_markers
+
+    found: list[Marker] | None = None
+
+    def markers() -> list[Marker]:
+        """Every marker under the workspace, searched once, when a project's folder is first found absent."""
+        nonlocal found
+        if found is None:
+            workspace = read_settings().workspace
+            found = find_markers(workspace.expanduser()) if workspace and workspace.expanduser().is_dir() else []
+        return found
 
     projects: list[Project] = []
     groups: list[Group] = []
     tasks: list[Task] = []
     unread: list[str] = []
+    broken = False  # whether a node other than a project, whose governance is all it reads, cannot be read
     for raw in records:
         label = named(raw)
         try:
-            if raw["kind"] == "project":
+            if raw["kind"] == "project" and not read_governance:
+                projects.append(Project(raw["id"], raw["title"], "", raw["category"], raw.get("archived", False),
+                                        parent=raw.get("parent"), places=tuple(raw.get("places", [])),
+                                        on_this_machine=False))
+            elif raw["kind"] == "project":
                 path = governance_path(raw["governance"], label, home)
-                fields = read_governance_file(path, label)
+                if not path.is_file() and str(raw["governance"]).startswith(("~", "/")):
+                    raise InputError(f"{label}: governance file {short(path)} not found; {MOVED_POINTER}")
+                if folder_absent(raw["governance"], path):
+                    moved = [m.place for m in markers() if m.project == raw["id"]]
+                    if moved:
+                        raise InputError(f"{label}: governance file {short(path)} not found, and the marker at "
+                                         f"{', '.join(moved)} names it (a new or moved place); "
+                                         + MOVED_PLACE.format(place=moved[0], id=raw["id"]))
+                    projects.append(Project(raw["id"], raw["title"], "", raw["category"], raw.get("archived", False),
+                                            governance_path=str(path), parent=raw.get("parent"),
+                                            places=tuple(raw.get("places", [])), on_this_machine=False))
+                    continue
+                fields = read_governance_file(path, label, (governance or {}).get(path.resolve()))
                 try:
                     projects.append(Project(
                         raw["id"], raw["title"], " ".join(s.text for s in fields["purpose"]), raw["category"],
@@ -231,11 +298,18 @@ def domain_nodes(records: Iterable[Mapping[str, Any]], where: str,
                 tasks.append(_task(raw))
         except InputError as error:
             unread.append(str(error))
+            broken = broken or raw["kind"] != "project"
         except DomainError as error:
             raise InputError(f"{where}: {label}: {error}") from error
     if unread:
-        raise InputError("\n".join(unread))
+        raise (InputError if broken else GovernanceUnread)("\n".join(unread))
     return projects, groups, tasks
+
+
+class GovernanceUnread(InputError):
+    """The nodes read but for the governance of the projects named, a line each: a GOVERNANCE.md not
+    written yet, or a pointer or a place that does not find it. A writer of nodes.jsonl still takes a
+    change, so the one that mends it can be written (datahome.checked_nodes)."""
 
 
 def _task(raw: Mapping[str, Any]) -> Task:
@@ -271,15 +345,28 @@ def instant_text(value: datetime) -> str:
 
 
 def ids_by_kind(home: Path) -> dict[str, set[str]]:
-    """The ids of the data home's nodes.jsonl by their kind, for the commit-msg check (cranepm/cli/commits.py).
-
-    Each line is read as JSON only, never checked against the node schema or the tree, so the ids
-    stay readable while a stricter load rule fails. A missing file, or a line that is not one JSON
-    object, fails naming it: that is a real fault, and the check refuses on it."""
+    """The ids of the data home's nodes.jsonl by their kind, for the commit-msg check (cranepm/cli/commits.py),
+    read as JSON only (`unchecked_records`), so the ids stay readable while a stricter load rule fails. A missing
+    file fails naming it: that is a real fault, and the check refuses on it."""
     path = home / NODES_FILE
     if not path.exists():
         raise InputError(f"no {short(path)}; the data home's nodes live there")
     ids: dict[str, set[str]] = {kind: set() for kind in KINDS}
+    for raw in unchecked_records(home):
+        if raw.get("kind") in ids and isinstance(raw.get("id"), str):
+            ids[raw["kind"]].add(raw["id"])
+    return ids
+
+
+def unchecked_records(home: Path) -> list[dict[str, Any]]:
+    """The nodes of the data home's working tree, each line read as JSON only, never checked against the node
+    schema or the tree, for the readers a commit runs (the commit-msg check, and a commit's effect on its task until
+    it writes one), so they start without the node schema's models (`models`); none when it has no nodes.jsonl yet.
+    A line that is not one JSON object fails naming it."""
+    path = home / NODES_FILE
+    if not path.exists():
+        return []
+    records: list[dict[str, Any]] = []
     found: list[str] = []
     for number, line in enumerate(path.read_text().splitlines(), start=1):
         if not line.strip():
@@ -289,13 +376,13 @@ def ids_by_kind(home: Path) -> dict[str, set[str]]:
         except json.JSONDecodeError as error:
             found.append(f"{short(path)} line {number}: not valid JSON ({error.msg})")
             continue
-        if not isinstance(raw, dict):
+        if isinstance(raw, dict):
+            records.append(raw)
+        else:
             found.append(f"{short(path)} line {number}: a line is one JSON object, a node")
-        elif raw.get("kind") in ids and isinstance(raw.get("id"), str):
-            ids[raw["kind"]].add(raw["id"])
     if found:
         raise InputError("\n".join(found))
-    return ids
+    return records
 
 
 def read_records(home: Path) -> list[dict[str, Any]]:

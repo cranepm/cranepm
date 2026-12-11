@@ -26,19 +26,18 @@ copy can run them too.
 """
 
 import re
-import subprocess
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
 from cranepm.cli.places import MARKER
-from cranepm.cli.datahome import DATA_KEY, read_settings, settings_path
-from public_copy import git_env, public_files
+from cranepm.cli.datahome import read_settings, settings_path
+from public_copy import public_files
+from repository_files import PYPROJECT
 from session_machine import users_own
+from scratch_git import git
 
-ROOT = Path(__file__).resolve().parents[1]
 DATA_HOME_ID = re.compile(r'^\{"id": "([0-9a-hjkmnp-tv-z]{8})"')
 
 
@@ -123,13 +122,9 @@ NO_ONE = re.compile(r"(?:^|\.)(?:example\.(?:com|net|org)|example|invalid|test|l
                     re.IGNORECASE)
 
 
-def maintainer_address(root: Path = ROOT) -> str:
-    """The maintainer's public address, the one personal address a public file may carry: the first
-    maintainer's email in pyproject.toml, its one home."""
-    return str(tomllib.loads((root / "pyproject.toml").read_text())["project"]["maintainers"][0]["email"])
-
-
-MAINTAINER_ADDRESS = maintainer_address()
+# The maintainer's public address, the one personal address a public file may carry: the first maintainer's email in
+# pyproject.toml, its one home.
+MAINTAINER_ADDRESS = str(PYPROJECT["project"]["maintainers"][0]["email"])
 # The project's role addresses, each by itself, as SECURITY.md, CODE_OF_CONDUCT.md and the README give them: a
 # role's, not a person's, so they pass while any other address on the project's domain is still flagged.
 PROJECT_ADDRESSES = frozenset({"security@cranepm.org", "conduct@cranepm.org", "hello@cranepm.org"})
@@ -245,10 +240,10 @@ def test_plant_a_node_added_after_the_read_keeps_the_scan_whole(tmp_path: Path, 
 
 def test_plant_no_data_home_is_named_as_the_reason_to_skip(tmp_path: Path) -> None:
     """The tests' scratch settings name no data home, then one that is not on this machine."""
-    from conftest import scratch_workspace_line  # here, so a tool importing this module outside pytest loads no conftest
+    from conftest import settings_naming  # here, so a tool importing this module outside pytest loads no conftest
     assert data_home() == (None, f"no data home is set in {settings_path()}")
     missing = tmp_path / "gone"
-    settings_path().write_text(scratch_workspace_line() + f'{DATA_KEY} = "{missing}"\n')
+    settings_naming(missing)
     assert data_home() == (None, f"the data home {missing} the settings name is not a folder on this machine")
     missing.mkdir()
     assert data_home() == (missing, "")
@@ -298,5 +293,5 @@ def test_plant_without_a_copybara_config_every_tracked_file_is_public(tmp_path: 
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text("x\n")
     for args in (["init", "-q"], ["add", "app.py", MARKER, "docs"]):
-        subprocess.run(["git", "-C", str(repo), *args], check=True, env=git_env(repo))
+        git(repo, *args)
     assert public_files(repo) == {name: repo / name for name in ("app.py", MARKER, "docs/" + "dispatches/x.md")}

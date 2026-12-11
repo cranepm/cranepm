@@ -1,19 +1,29 @@
 qm4gpp99  Order poster tube
-Project   : 0ga8bnxh  Fixture paper
-Status    : not_started
-Owner     : agents
-Type      : paperwork
-Hours     : 1
-Remaining : none
-To start  : cranepm status qm4gpp99 in_progress
+Status     : not_started
+Owner      : agents
+Est. Hours : 1
+Project    : 0ga8bnxh  Fixture paper
+Serves     : contract-carries
+Type       : paperwork
+Remaining  : none
+To start   : cranepm status qm4gpp99 in_progress
 
 WHY
-Purpose: Have a tube ready for the poster.
-Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
-Serves: contract-carries. The contract carries the project's schedule and goal
+Have a tube ready for the poster.
 
 DONE WHEN
-Order placed.
+- Order placed.
+
+GOAL
+Show that the contract carries one small project's schedule and intent end to end.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/fx/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit qm4gpp99, when the task itself is wrong
+Report     : cranepm report qm4gpp99, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : Mon 2026-11-16 09:00 EST

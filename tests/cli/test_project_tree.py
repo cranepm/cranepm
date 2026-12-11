@@ -10,30 +10,24 @@ import json
 import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from cranepm.cli.places import MARKER
+from cranepm.cli.places import CUTOVER_KEY, MARKER, MARKER_KEYS, PRINCIPLES_KEY, PROJECT_KEY
 from cranepm import TECHNICAL_NAME
 from cranepm.cli.datahome import read_data_home
 from cranepm.domain.model import DomainError, Project
 from cranepm.store.sqlite import SqliteRepository
-from datahome_builder import commit_all, git, point_governance, records, update_node, write_data_home, write_records
-from scratch_governance import FIXTURE_ZONE, PAPER, ROOT as FIXTURE_ROOT, TALK, fixture_golden, fixture_home, write_governance
+from datahome_builder import (FIXTURE_HOME, group_record, point_governance, project_record, records, task_record,
+                              update_node, write_data_home, write_records)
+from scratch_git import commit_all, git
+from scratch_governance import FIXTURE_ROOT, FIXTURE_ZONE, PAPER, TALK, fixture_golden, write_governance
 from conftest import zone_named
-
-MARKED_BEFORE = ".cpm"  # the marker's name before the rename, literal, as places marked then hold it
+from conftest import cli
+from repository_files import BRIEF_GOLDENS
 
 TOP = "tp000000"  # a project above the fixture's two, in the chain tests
-
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def cli(*args: str | Path, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)],
-                          capture_output=True, text=True, cwd=cwd)
 
 
 def add_node(home: Path, record: dict[str, object]) -> None:
@@ -184,8 +178,7 @@ def two_parents(pid: str, first: str, second: str) -> str:
 
 def write_project(home: Path, folder: Path, pid: str, parent: str | None, *tasks: dict[str, object]) -> None:
     governance = write_governance(folder / pid, [("why", f"Why {pid}.")])
-    add_node(home, {"id": pid, "kind": "project", "title": f"Project {pid}", "governance": str(governance),
-                    "category": "research", **({"parent": parent} if parent else {})})
+    add_node(home, project_record(pid, f"Project {pid}", parent, governance=str(governance)))
     for task in tasks:
         add_node(home, task)
 
@@ -193,8 +186,7 @@ def write_project(home: Path, folder: Path, pid: str, parent: str | None, *tasks
 def one_task(ident: str, parent: str, done: bool) -> dict[str, object]:
     status: dict[str, object] = ({"status": "done", "actual_start": "2026-11-12T14:00:00Z",
                                   "actual_finish": "2026-11-12T18:00:00Z"} if done else {"status": "not_started"})
-    return {"id": ident, "kind": "task", "title": f"Task {ident}", "parent": parent, "purpose": "P",
-            "acceptance_criteria": "C", "type": "code", "owner": "human", "hours": 4, "serves": ["it-holds"], **status}
+    return task_record(ident, parent, "it-holds", title=f"Task {ident}", hours=4, **status)
 
 
 def test_project_tree_a_project_with_two_parents_fails_the_load_naming_it(home: Path, tmp_path: Path) -> None:
@@ -270,14 +262,14 @@ def table_ids_and_open_count(brief: str) -> tuple[list[str], int, int]:
 
 def tree_brief(home: Path, tmp_path: Path) -> str:
     write_project(home, tmp_path, TOP, FIXTURE_ROOT, one_task("tp000001", TOP, done=False))
-    add_node(home, {"id": GROUP, "kind": "group", "title": "Extras", "parent": TOP})
+    add_node(home, group_record(GROUP, "Extras", TOP))
     add_node(home, one_task("gr000001", GROUP, done=False))
     write_project(home, tmp_path, SIDE_A, TOP, one_task("sa000001", SIDE_A, done=False))
     write_project(home, tmp_path, SIDE_B, TOP)
     write_project(home, tmp_path, NESTED, SIDE_A, one_task("sn000001", NESTED, done=False))
     db = tmp_path / "s.db"
     assert cli("load", "--data-home", home, "--db", db).returncode == 0
-    return cli("brief", TOP, "--project", "--db", db, "--data-date", "2026-11-16T14:00:00Z").stdout
+    return cli("brief", TOP, "--as-project", "--db", db, "--data-date", "2026-11-16T14:00:00Z").stdout
 
 
 def test_a_project_brief_shows_groups_and_projects_beneath_as_headings_so_its_table_and_counts_agree(
@@ -345,7 +337,7 @@ def place(workspace: Path, relative: str, marker: str | None = None) -> Path:
     return folder
 
 
-FX_GOVERNANCE = (fixture_home().parent / "fx" / "GOVERNANCE.md").read_text()  # the fixture paper's governance
+FX_GOVERNANCE = (FIXTURE_HOME.parent / "fx" / "GOVERNANCE.md").read_text()  # the fixture paper's governance
 
 
 def places_lines(result: subprocess.CompletedProcess[str]) -> list[str]:
@@ -355,7 +347,7 @@ def places_lines(result: subprocess.CompletedProcess[str]) -> list[str]:
     assert result.stdout.startswith("loaded 3 projects, 1 group and 13 tasks")
     lines = [line for line in result.stderr.splitlines() if line.startswith(f"{TECHNICAL_NAME}: places: ")]
     root_elsewhere = (f"{TECHNICAL_NAME}: places: project {FIXTURE_ROOT}: governance pointer "
-                      f"{fixture_home() / 'GOVERNANCE.md'} is not a GOVERNANCE.md in one of its places (none)")
+                      f"{FIXTURE_HOME / 'GOVERNANCE.md'} is not a GOVERNANCE.md in one of its places (none)")
     assert root_elsewhere in lines
     return [line for line in lines if line != root_elsewhere]
 
@@ -377,7 +369,7 @@ def marked(home: Path, isolated_settings: Path) -> Path:
 
 def tk_elsewhere(places: str = "none") -> str:
     """The report on tk's governance, which lives in the fixture's scratch folder, outside its places."""
-    return (f"{TECHNICAL_NAME}: places: project {TALK}: governance pointer {fixture_home().parent / 'tk' / 'GOVERNANCE.md'} "
+    return (f"{TECHNICAL_NAME}: places: project {TALK}: governance pointer {FIXTURE_HOME.parent / 'tk' / 'GOVERNANCE.md'} "
             f"is not a GOVERNANCE.md in one of its places ({places})")
 
 
@@ -404,26 +396,10 @@ def test_project_tree_a_marker_naming_no_project_is_reported(home: Path, marked:
     place(marked, "code/empty", f'owner = "{PAPER}"\n')
     assert places_lines(load(home, tmp_path)) == [
         f'{TECHNICAL_NAME}: places: marker code/empty/{MARKER} names no project; a marker holds project = "<id>"',
-        f"{TECHNICAL_NAME}: places: marker code/empty/{MARKER} holds owner beside project; a marker holds project alone",
+        f"{TECHNICAL_NAME}: places: marker code/empty/{MARKER} holds owner; a marker holds {', '.join(MARKER_KEYS)} alone",
         f"{TECHNICAL_NAME}: places: marker code/stray/{MARKER} names project nope, which is not in CranePM",
         tk_elsewhere(),
     ]
-
-
-def test_places_check_a_place_marked_under_the_old_name_is_its_place(home: Path, marked: Path, tmp_path: Path) -> None:
-    # A place marked before the rename, not onboarded since, keeps its project; where both names stand, the current wins.
-    (marked / "papers" / "fx" / MARKER).rename(marked / "papers" / "fx" / MARKED_BEFORE)
-    assert places_lines(load(home, tmp_path)) == [tk_elsewhere()]
-    (marked / "papers" / "fx" / MARKER).write_text('project = "nope"\n')
-    assert places_lines(load(home, tmp_path))[0] == (
-        f"{TECHNICAL_NAME}: places: marker papers/fx/{MARKER} names project nope, which is not in CranePM")
-
-
-def test_planted_a_marker_under_another_name_is_no_marker(home: Path, marked: Path, tmp_path: Path) -> None:
-    # The control: only the two names are read, so the check above could have found the place unmarked.
-    (marked / "papers" / "fx" / MARKER).rename(marked / "papers" / "fx" / ".cpmx")
-    assert places_lines(load(home, tmp_path))[0] == (
-        f"{TECHNICAL_NAME}: places: project {PAPER}: expected place papers/fx has no marker")
 
 
 def test_project_tree_an_expected_place_with_no_marker_is_reported(home: Path, marked: Path, tmp_path: Path) -> None:
@@ -440,9 +416,15 @@ def test_project_tree_an_expected_place_with_no_marker_is_reported(home: Path, m
 def test_project_tree_a_marker_with_a_second_key_is_reported(home: Path, marked: Path, tmp_path: Path) -> None:
     (marked / "papers" / "fx" / MARKER).write_text(f'project = "{PAPER}"\nparents = ["{TALK}"]\n')
     assert places_lines(load(home, tmp_path)) == [
-        f"{TECHNICAL_NAME}: places: marker papers/fx/{MARKER} holds parents beside project; a marker holds project alone",
+        f"{TECHNICAL_NAME}: places: marker papers/fx/{MARKER} holds parents; a marker holds {', '.join(MARKER_KEYS)} alone",
         tk_elsewhere(),
     ]
+
+
+def test_project_tree_a_marker_naming_its_principles_and_cutover_is_quiet(home: Path, marked: Path, tmp_path: Path) -> None:
+    (marked / "papers" / "fx" / MARKER).write_text(f'{PROJECT_KEY} = "{PAPER}"\n{PRINCIPLES_KEY} = "docs/P.md"\n'
+                                                   f'{CUTOVER_KEY} = "0123abc"\n')
+    assert places_lines(load(home, tmp_path)) == [tk_elsewhere()]
 
 
 def test_places_check_a_place_two_projects_expect_is_reported(home: Path, marked: Path, tmp_path: Path) -> None:
@@ -456,12 +438,6 @@ def test_places_check_a_place_two_projects_expect_is_reported(home: Path, marked
 def test_places_check_markers_inside_git_internals_are_not_searched(home: Path, marked: Path, tmp_path: Path) -> None:
     place(marked, "papers/fx/.git/refs", 'project = "nope"\n')
     assert places_lines(load(home, tmp_path)) == [tk_elsewhere()]
-
-
-def git(folder: Path, *args: str) -> None:
-    env = {**os.environ, "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
-           "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid"}
-    subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True, env=env)
 
 
 def test_places_check_a_marker_in_a_linked_git_worktree_is_not_searched(
@@ -485,6 +461,32 @@ def test_places_check_a_submodule_is_still_searched(home: Path, marked: Path, tm
     assert places_lines(load(home, tmp_path)) == [
         f"{TECHNICAL_NAME}: places: marker papers/fx/vendored/{MARKER} names project nope, which is not in CranePM",
         tk_elsewhere(),
+    ]
+
+
+def test_places_check_a_moved_place_whose_commit_template_is_left_behind_is_reported(
+        home: Path, marked: Path, tmp_path: Path) -> None:
+    # Onboarding writes the template's absolute path into the place's git config; after the folder moves it
+    # still names the old one. Its node and governance pointer follow the move, so only the template is stale.
+    repo = marked / "papers" / "fx"
+    git(repo, "init", "-q")
+    old = repo / ".git" / "cranepm-commit-template"
+    old.write_text("# the template\n")
+    git(repo, "config", "--local", "commit.template", str(old))
+    assert places_lines(load(home, tmp_path)) == [tk_elsewhere()]
+    moved = marked / "papers" / "fx-moved"
+    repo.rename(moved)
+    update_node(home, PAPER, places=["papers/fx-moved"])
+    point_governance(home, PAPER, moved / "GOVERNANCE.md")
+    # Run as a hook runs it, with git's GIT_DIR naming another repository: the check still reads the place's own.
+    other = tmp_path / "other"
+    git(tmp_path, "init", "-q", other)
+    hooked = {**os.environ, "GIT_DIR": str(other / ".git")}
+    assert places_lines(cli("load", "--data-home", home, "--db", tmp_path / "s.db", env=hooked)) == [
+        tk_elsewhere(),
+        f"{TECHNICAL_NAME}: places: project {PAPER}: place papers/fx-moved names the commit template {old}, which is "
+        f"missing, so git commit with no message fails (a moved folder); `{TECHNICAL_NAME} onboard {moved} --project "
+        f"{PAPER}` sets it again",
     ]
 
 
@@ -528,8 +530,7 @@ def add_top_project(home: Path, workspace: Path) -> Path:
     governance = write_governance(workspace, [("whole", "Know the whole.")], [("one-structure", "One structure.")])
     kept = [r for r in records(home) if r["id"] != FIXTURE_ROOT]
     write_records(home, [{**r, "parent": TOP} if r.get("parent") == FIXTURE_ROOT else r for r in kept])
-    add_node(home, {"id": TOP, "kind": "project", "title": "The science", "governance": str(governance),
-                    "category": "research", "places": ["."]})
+    add_node(home, project_record(TOP, "The science", governance=str(governance), places=["."]))
     return governance
 
 
@@ -552,17 +553,16 @@ def test_a_project_brief_shows_the_chain_of_its_parents(home: Path, tmp_path: Pa
     update_node(home, TALK, parent=TOP, places=["talks/tk"])
     db = tmp_path / "s.db"
     assert cli("load", "--data-home", home, "--db", db).returncode == 0
-    brief = cli("brief", PAPER, "--project", "--db", db, "--data-date", "2026-11-16T14:00:00Z").stdout
+    brief = cli("brief", PAPER, "--as-project", "--db", db, "--data-date", "2026-11-16T14:00:00Z").stdout
     assert brief.startswith(f"PROJECT {PAPER} · Fixture paper · research\npart of: {TALK}\nplaces: papers/fx\n")
-    chain = CHAIN.format(tk=fixture_home().parent / "tk" / "GOVERNANCE.md", top=top)
+    chain = CHAIN.format(tk=FIXTURE_HOME.parent / "tk" / "GOVERNANCE.md", top=top)
     assert chain + "\nOPEN TASKS\n" in brief
 
 
 # Session start: `cranepm brief --here` walks up from the current folder to the nearest marker and
-# prints its project's brief; outside any marker it prints nothing.
+# prints its place brief (each project's against its golden in test_brief.py); outside any marker it
+# prints nothing.
 
-GOLDENS = ROOT / "tests" / "fixtures" / "briefs"
-FIXTURE_HOME = fixture_home()
 DATA_DATE = "2026-11-16T14:00:00Z"
 
 
@@ -580,7 +580,15 @@ def test_project_tree_brief_here_from_a_nested_folder_finds_the_places_marker(
     nested = place(folder, "drafts/figures")
     result = cli("brief", "--here", "--db", fixture_store, "--data-date", DATA_DATE, cwd=nested)
     assert result.returncode == 0, result.stderr
-    assert result.stdout == fixture_golden(GOLDENS / f"project-{PAPER}.txt")
+    assert result.stdout == fixture_golden(BRIEF_GOLDENS / f"here-{PAPER}.txt")
+
+
+def test_brief_here_refuses_all_and_names_the_project_brief(fixture_store: Path, isolated_settings: Path) -> None:
+    folder = place(isolated_settings, "papers/fx", f'project = "{PAPER}"\n')
+    result = cli("brief", "--here", "--all", "--db", fixture_store, cwd=folder)
+    assert (result.returncode, result.stdout) == (2, "")
+    assert result.stderr == f"{TECHNICAL_NAME} brief: error: --all lists a project brief's every task; give the project's id\n"
+    assert cli("brief", "--here", "--db", fixture_store, "--data-date", DATA_DATE, cwd=folder).returncode == 0  # the control
 
 
 def test_project_tree_brief_here_outside_any_marker_prints_nothing(fixture_store: Path, isolated_settings: Path) -> None:
@@ -604,17 +612,6 @@ def test_brief_here_at_a_marker_naming_no_project_in_the_store_says_so(
     assert result.returncode == 0
     assert result.stdout == (f"{TECHNICAL_NAME}: the marker {folder / MARKER} names project nope, which is not in the store "
                              f"at {fixture_store}\n")
-
-
-def test_brief_here_reads_a_marker_under_the_old_name(fixture_store: Path, isolated_settings: Path) -> None:
-    # A session starting in a place marked before the rename still learns its project; the message names the file read.
-    folder = place(isolated_settings, "code/stray")
-    (folder / MARKED_BEFORE).write_text('project = "nope"\n')
-    result = cli("brief", "--here", "--db", fixture_store, cwd=folder)
-    assert result.stdout == (f"{TECHNICAL_NAME}: the marker {folder / MARKED_BEFORE} names project nope, which is not in the "
-                             f"store at {fixture_store}\n")
-    (folder / MARKED_BEFORE).rename(folder / ".cpmx")  # the control: a file of another name is no marker
-    assert cli("brief", "--here", "--db", fixture_store, cwd=folder).stdout == ""
 
 
 def test_brief_takes_an_id_or_here() -> None:

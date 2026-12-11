@@ -1,18 +1,28 @@
 jn5w539n  Alternative analysis
-Project   : 0ga8bnxh  Fixture paper
-Status    : cancelled
-Owner     : human
-Type      : analysis
-Hours     : 6
-Remaining : none
+Status     : cancelled
+Owner      : human
+Est. Hours : 6
+Project    : 0ga8bnxh  Fixture paper
+Serves     : none
+Type       : analysis
+Remaining  : none
 
 WHY
-Purpose: A second method, set aside.
-Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
-Serves: none
+A second method, set aside.
 
 DONE WHEN
-Not pursued.
+- Not pursued.
+
+GOAL
+Show that the contract carries one small project's schedule and intent end to end.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/fx/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit jn5w539n, when the task itself is wrong
+Report     : cranepm report jn5w539n, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : none
@@ -29,6 +39,10 @@ WAITS ON
 - kvksfbxw  Review analysis  [not_started]  finish Tue 2026-11-17 15:00 EST  lag 0 h
   Purpose: Check the agent's figures before they enter the draft.
   Done when: Review notes resolved.
+
+OPEN QUESTIONS, waiting on Alex
+- kvksfbxw  Review analysis  [not_started]
+  Purpose: Check the agent's figures before they enter the draft.
 
 WAITED ON BY
 - s45tvwmk  Write draft  [not_started]  start Tue 2026-11-17 15:00 EST  lag 0 h

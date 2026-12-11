@@ -1,14 +1,14 @@
 # Brief: coherence, harmony, and the principles that build them
 
 ## Context
-These ideas come from interaction surface engineering (ISE): the practice of deliberately
-designing the shared surface a human and an AI model work through (code, documents, instructions),
-so each party works where it is strong. ISE's central claim, that engineering the surface makes the
-work better, is a working hypothesis CranePM is built to test. Treat everything below as lenses to
-apply and test, not established law. Record where a principle fails to fit.
+Interaction Surface Engineering (ISE) deliberately designs the shared surfaces through which humans
+and AI work together — code, documents and instructions — so each contributes where it is strongest.
+CranePM operationalizes these principles and develops them through evidence from their application.
+When a decision reveals a limitation or conflict in the governing principles, bring the evidence
+and proposed refinement to the human who holds authority over them, as step 3 of the decision
+method specifies.
 
-ISE applies between two humans too, as knowledge passes from one to the other, so any seam
-where one party's work is taken up by another is a native case, not a stretch.
+The same principles apply when knowledge and work pass between people.
 
 ## The structure, top down
 
@@ -59,10 +59,10 @@ decisions it names to the human. The model holds no authority of its own: its wo
 carries weight only as far as it derives from the governance and the principles.
 
 ### 2. The aim: harmony
-The felt quality of a surface whose parts fit so well that it leaves the worker's attention. A
-dancer whose steps live in the body attends to the partner and the music, not the technique;
-harmony is the surface reaching that state. It cannot be reduced to a checklist (a checklist of it
-is coherence). It belongs to the human's judgment and is never guarded by a rule.
+Harmony is the quality of a design whose parts work together so naturally that the person using
+it can direct their attention toward what they wish to accomplish. Coherence provides the
+structural foundation for harmony; the human judges whether the whole achieves it. This judgment
+belongs to the human rather than to a guard.
 
 ### 3. The property harmony rests on: coherence
 Coherence names a family of checkable relations:
@@ -98,10 +98,14 @@ Each principle has a slug, the name it is cited by.
   per line. No guard: judgment (no defined measure yet).
 - done-when-it-fits. Done when it fits. Stop once the work fits; more polish adds nothing and can
   break what was right. No guard: judgment, except where explicit acceptance criteria exist.
-- human-holds-the-why. The human holds the why. What the work means and how it speaks, the scope
-  of the work, the status of what it claims, its user-facing names and formats, what its results
-  say, and any action that cannot be undone, because it leaves the machine or version control
-  cannot restore it, are the human's decisions. Guard: each reaches the human, asked where the
+- human-holds-the-why. The human holds the why. The human decides the choices that express what
+  the work means, and any action that cannot be undone; the agent decides the choices that only
+  have to conform, where a principle's guard can check them. A decision of the human's names its
+  kind by a token: what the work means (kind `meaning`), how it speaks (kind `voice`), its scope
+  (kind `scope`), the status of what it claims (kind `claim`), the names (kind `name`) and formats
+  (kind `format`) through which readers take its meaning, what its results say (kind `results`),
+  and an action that cannot be undone (kind `irreversible`), because it leaves the machine or
+  version control cannot restore it. Guard: each reaches the human, asked where the
   governing principles leave it open, and taken and marked for the human's review where they
   settle it. An action that cannot be undone is asked before it is taken, since review can
   revise only what can be restored.

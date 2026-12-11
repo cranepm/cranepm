@@ -9,7 +9,6 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -21,16 +20,14 @@ from cranepm.engine.baseline import freeze
 from cranepm.engine.critical_path import CpmScheduler
 from cranepm.engine.pyjobshop_scheduler import PyJobShopScheduler
 from cranepm.export.writer import export_json
-from datahome_builder import records, update_node, write_data_home, write_records
-from scratch_governance import PAPER, fixture_home, scratch_governance
-from scratch_governance import ROOT as FIXTURE_ROOT
+from datahome_builder import (FIXTURE_HOME, group_record, project_record, records, task_record, update_node,
+                              write_data_home, write_records)
+from scratch_governance import FIXTURE_ROOT, PAPER
+from state_builder import ZONES
+from repository_files import DASHBOARD_SCHEMA
 
-ROOT = Path(__file__).resolve().parents[2]
-SCHEMA = json.loads((ROOT / "contract" / "dashboard-data.schema.json").read_text())
-FIXTURE_HOME = fixture_home()
 DATA_DATE = datetime.fromisoformat("2026-11-16T14:00:00+00:00")
-ZONES = {"America/New_York": ZoneInfo("America/New_York")}
-VALIDATOR = Draft202012Validator(SCHEMA)
+VALIDATOR = Draft202012Validator(DASHBOARD_SCHEMA)
 
 
 def exported(state: State) -> dict[str, Any]:
@@ -43,22 +40,18 @@ def errors(data: dict[str, Any]) -> list[str]:
     return [e.message for e in VALIDATOR.iter_errors(data)]
 
 
-WEEKDAYS = {d: [["09:00", "17:00"]] for d in ("mon", "tue", "wed", "thu", "fri")}
+WEEKLY = {d: [["09:00", "17:00"]] for d in ("mon", "tue", "wed", "thu", "fri")}  # WEEKDAYS, as user.toml writes it
 ARCHIVED_INPUTS: dict[str, Any] = {
     "categories": [{"name": "research"}, {"name": "admin"}],
     "task_types": [{"name": "code"}, {"name": "admin"}],
     "resources": [{"id": "human", "name": "Alex", "kind": "renewable", "unit": "hours", "capacity": 1,
-                   "availability": {"timezone": "America/New_York", "weekly": WEEKDAYS}}],
+                   "availability": {"timezone": "America/New_York", "weekly": WEEKLY}}],
     "nodes": [
-        {"id": "aa000000", "kind": "project", "title": "A", "governance": scratch_governance("aa", [("why", "Why A.")]),
-         "category": "research"},
-        {"id": "9d000000", "kind": "project", "title": "Old", "governance": scratch_governance("old", [("why", "Why old.")]),
-         "category": "admin", "archived": True},
-        {"id": "9d000001", "kind": "task", "serves": ["it-holds"], "parent": "9d000000", "title": "Old work", "purpose": "P",
-         "acceptance_criteria": "C", "type": "admin", "status": "not_started", "owner": "human", "hours": 4},
-        {"id": "aa000001", "kind": "task", "serves": ["it-holds"], "parent": "aa000000", "title": "New work", "purpose": "P",
-         "acceptance_criteria": "C", "type": "code", "status": "not_started", "owner": "human", "hours": 2,
-         "dependencies": [{"predecessor": "9d000001", "lag_hours": 0}]},
+        project_record("aa000000", "A"),
+        project_record("9d000000", "Old", category="admin", archived=True),
+        task_record("9d000001", "9d000000", "it-holds", title="Old work", type="admin", hours=4),
+        task_record("aa000001", "aa000000", "it-holds", title="New work",
+                    dependencies=[{"predecessor": "9d000001", "lag_hours": 0}]),
     ],
 }
 
@@ -69,7 +62,7 @@ def held(data: dict[str, Any]) -> dict[str, Any]:
     return found
 
 
-def node(inputs: dict[str, Any], ident: str) -> dict[str, Any]:
+def input_node(inputs: dict[str, Any], ident: str) -> dict[str, Any]:
     """The node `ident` among the inputs' nodes."""
     return next(n for n in inputs["nodes"] if n["id"] == ident)
 
@@ -136,30 +129,18 @@ def test_archived_projects_are_left_out_and_their_links_dropped() -> None:
     assert data["tasks"][0]["start"] == "2026-11-16T18:00:00Z"
 
 
-def _project_node(ident: str, title: str, parent: str | None, archived: bool = False) -> dict[str, Any]:
-    gov = scratch_governance(ident[:2], [("why", f"Why {title}.")])
-    return {"id": ident, "kind": "project", "title": title, "governance": gov, "category": "research",
-            **({"parent": parent} if parent else {}), **({"archived": True} if archived else {})}
-
-
-def _work(ident: str, parent: str) -> dict[str, Any]:
-    return {"id": ident, "kind": "task", "serves": ["it-holds"], "parent": parent, "title": f"Work {ident}",
-            "purpose": "P", "acceptance_criteria": "C", "type": "code", "status": "not_started",
-            "owner": "human", "hours": 2}
-
-
 def test_each_project_carries_its_parent_in_the_file_and_one_beneath_an_archived_project_is_left_out() -> None:
     inputs = copy.deepcopy(ARCHIVED_INPUTS)
     inputs["nodes"] = [
-        _project_node("r0000000", "Root", None),
-        _project_node("a0000000", "Under the root", "r0000000"),
-        {"id": "g0000000", "kind": "group", "title": "A group", "parent": "r0000000"},
-        _work("g0000001", "g0000000"),
-        _project_node("50000000", "Under the group", "g0000000"),
-        {**_work("50000001", "50000000"), "status": "done", "actual_start": "2026-11-12T14:00:00Z",
-         "actual_finish": "2026-11-12T16:00:00Z"},
-        _project_node("0d000000", "Old", "r0000000", archived=True),
-        _project_node("c0000000", "Under the old", "0d000000"),
+        project_record("r0000000", "Root"),
+        project_record("a0000000", "Under the root", "r0000000"),
+        group_record("g0000000", "A group", "r0000000"),
+        task_record("g0000001", "g0000000", "it-holds"),
+        project_record("50000000", "Under the group", "g0000000"),
+        task_record("50000001", "50000000", "it-holds", status="done", actual_start="2026-11-12T14:00:00Z",
+                    actual_finish="2026-11-12T16:00:00Z"),
+        project_record("0d000000", "Old", "r0000000", archived=True),
+        project_record("c0000000", "Under the old", "0d000000"),
     ]
     data = exported(state_from_mapping(inputs))
     assert errors(data) == []
@@ -177,16 +158,15 @@ def test_a_live_subtree_beneath_an_archived_project_or_group_is_hidden_with_it(t
     beneath_project = ["9b000000", "9c000000", "9c000001", "9b000001"]
     beneath_group = ["9h000000", "9h000001"]
     added = [
-        _project_node("9a000000", "Old line", FIXTURE_ROOT),
-        _project_node("9b000000", "Live under the old line", "9a000000"),
-        {"id": "9c000000", "kind": "group", "title": "Its group", "parent": "9b000000"},
-        _work("9c000001", "9c000000"),
-        _work("9b000001", "9b000000"),
-        {"id": "9g000000", "kind": "group", "title": "Old group", "parent": PAPER},
-        _project_node("9h000000", "Live under the old group", "9g000000"),
-        _work("9h000001", "9h000000"),
-        {**_work("9e000001", PAPER), "serves": ["contract-carries"],
-         "dependencies": [{"predecessor": "9b000001"}]},
+        project_record("9a000000", "Old line", FIXTURE_ROOT),
+        project_record("9b000000", "Live under the old line", "9a000000"),
+        group_record("9c000000", "Its group", "9b000000"),
+        task_record("9c000001", "9c000000", "it-holds"),
+        task_record("9b000001", "9b000000", "it-holds"),
+        group_record("9g000000", "Old group", PAPER),
+        project_record("9h000000", "Live under the old group", "9g000000"),
+        task_record("9h000001", "9h000000", "it-holds"),
+        task_record("9e000001", PAPER, "contract-carries", dependencies=[{"predecessor": "9b000001"}]),
     ]
     write_records(home, [*records(home), *added])
     shown = exported(read_data_home(home))
@@ -248,8 +228,8 @@ def test_a_task_waiting_only_for_a_busy_resource_is_written_as_held_by_a_resourc
     # As the scheduler places them: aa000001 is shorter, so it goes first; aa000002 has no predecessor
     # and waits for the human, who works aa000001 until 13:00 New York, 18:00 UTC.
     inputs = copy.deepcopy(ARCHIVED_INPUTS)
-    inputs["nodes"] = [node(inputs, "aa000000"), {**node(inputs, "aa000001"), "hours": 4, "dependencies": []},
-                       {**node(inputs, "aa000001"), "id": "aa000002", "title": "Longer work", "hours": 8,
+    inputs["nodes"] = [input_node(inputs, "aa000000"), {**input_node(inputs, "aa000001"), "hours": 4, "dependencies": []},
+                       {**input_node(inputs, "aa000001"), "id": "aa000002", "title": "Longer work", "hours": 8,
                         "dependencies": []}]
     state = state_from_mapping(inputs)
     data = json.loads(export_json(state, PyJobShopScheduler().schedule(state, DATA_DATE, ZONES)))
@@ -265,12 +245,12 @@ def test_a_resource_hold_on_a_category_is_written_with_the_category_and_a_depend
     inputs = copy.deepcopy(ARCHIVED_INPUTS)
     inputs["categories"] = [{"name": "research", "one_at_a_time": True}, {"name": "admin"}]
     agents = {"id": "agents", "name": "Agents", "kind": "renewable", "unit": "sessions", "capacity": 5,
-              "availability": {"timezone": "America/New_York", "weekly": WEEKDAYS}}
+              "availability": {"timezone": "America/New_York", "weekly": WEEKLY}}
     inputs["resources"] = [*inputs["resources"], agents]
-    inputs["nodes"] = [node(inputs, "aa000000"), {**node(inputs, "aa000001"), "hours": 4, "dependencies": []},
-                       {**node(inputs, "aa000001"), "id": "aa000002", "title": "Agents' work", "hours": 8,
+    inputs["nodes"] = [input_node(inputs, "aa000000"), {**input_node(inputs, "aa000001"), "hours": 4, "dependencies": []},
+                       {**input_node(inputs, "aa000001"), "id": "aa000002", "title": "Agents' work", "hours": 8,
                         "owner": "agents", "dependencies": []},
-                       {**node(inputs, "aa000001"), "id": "aa000003", "title": "After", "hours": 1,
+                       {**input_node(inputs, "aa000001"), "id": "aa000003", "title": "After", "hours": 1,
                         "dependencies": [{"predecessor": "aa000002", "lag_hours": 0}]}]
     state = state_from_mapping(inputs)
     text = export_json(state, PyJobShopScheduler().schedule(state, DATA_DATE, ZONES))
@@ -314,14 +294,12 @@ def test_remaining_hours_are_set_exactly_on_tasks_in_progress() -> None:
 
 def test_dependencies_are_written_own_project_first_then_by_id_whatever_the_input_order() -> None:
     inputs = copy.deepcopy(ARCHIVED_INPUTS)
-    node(inputs, "9d000000")["archived"] = False
+    input_node(inputs, "9d000000")["archived"] = False
     inputs["nodes"] += [
-        {"id": "aa000002", "kind": "task", "serves": ["it-holds"], "parent": "aa000000", "title": "More", "purpose": "P",
-         "acceptance_criteria": "C", "type": "code", "status": "not_started", "owner": "human", "hours": 1},
-        {"id": "aa000010", "kind": "task", "serves": ["it-holds"], "parent": "aa000000", "title": "Last", "purpose": "P",
-         "acceptance_criteria": "C", "type": "code", "status": "not_started", "owner": "human", "hours": 1,
-         "dependencies": [{"predecessor": "9d000001", "lag_hours": 0}, {"predecessor": "aa000002", "lag_hours": 0},
-                          {"predecessor": "aa000001", "lag_hours": 0}]},
+        task_record("aa000002", "aa000000", "it-holds", title="More", hours=1),
+        task_record("aa000010", "aa000000", "it-holds", title="Last", hours=1,
+                    dependencies=[{"predecessor": "9d000001", "lag_hours": 0}, {"predecessor": "aa000002", "lag_hours": 0},
+                                  {"predecessor": "aa000001", "lag_hours": 0}]),
     ]
     task = next(t for t in exported(state_from_mapping(inputs))["tasks"] if t["id"] == "aa000010")
     assert [d["predecessor"] for d in task["dependencies"]] == ["aa000001", "aa000002", "9d000001"]
@@ -331,7 +309,7 @@ def test_a_binding_deadline_in_an_archived_project_is_written_as_null() -> None:
     # aa000001 feeds 9d000001, whose hard deadline Mon 15:00Z binds; 9d000001's project is archived, so it is not
     # in the file.
     inputs = copy.deepcopy(ARCHIVED_INPUTS)
-    old, new = node(inputs, "9d000001"), node(inputs, "aa000001")
+    old, new = input_node(inputs, "9d000001"), input_node(inputs, "aa000001")
     old["dependencies"] = [{"predecessor": "aa000001", "lag_hours": 0}]
     old["deadline"] = {"at": "2026-11-16T15:00:00Z", "kind": "hard"}
     new.pop("dependencies")
@@ -346,11 +324,10 @@ def test_a_binding_deadline_in_an_archived_project_is_written_as_null() -> None:
 def _tree_inputs() -> dict[str, Any]:
     """A project under the project aa000000 holding a group with one task, and a task directly under it."""
     inputs = copy.deepcopy(ARCHIVED_INPUTS)
-    node(inputs, "9d000000").update(archived=False, parent="aa000000")
+    input_node(inputs, "9d000000").update(archived=False, parent="aa000000")
     inputs["nodes"] += [
-        {"id": "9d000002", "kind": "group", "parent": "9d000000", "title": "Group", "purpose": "P"},
-        {"id": "9d000003", "kind": "task", "serves": ["it-holds"], "parent": "9d000002", "title": "Grouped work", "purpose": "P",
-         "acceptance_criteria": "C", "type": "admin", "status": "not_started", "owner": "human", "hours": 2},
+        group_record("9d000002", "Group", "9d000000", purpose="P"),
+        task_record("9d000003", "9d000002", "it-holds", title="Grouped work", type="admin"),
     ]
     return inputs
 
@@ -360,7 +337,7 @@ def test_an_archived_group_hides_itself_and_the_tasks_beneath_it() -> None:
     shown = [t["id"] for t in exported(state_from_mapping(_tree_inputs()))["tasks"]]
     assert {"9d000002", "9d000003"} <= set(shown)
     inputs = _tree_inputs()
-    node(inputs, "9d000002")["archived"] = True
+    input_node(inputs, "9d000002")["archived"] = True
     data = exported(state_from_mapping(inputs))
     assert errors(data) == []
     assert [t["id"] for t in data["tasks"]] == [i for i in shown if i not in ("9d000002", "9d000003")]

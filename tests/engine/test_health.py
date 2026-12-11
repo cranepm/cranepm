@@ -17,54 +17,34 @@ below is worked by hand:
   8 working hours: float -8.
 """
 
-from datetime import datetime, time, timezone
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
+from functools import partial
 
-from cranepm.domain.model import (
-    Availability, Baseline, BaselineDates, Category, Deadline, DeadlineKind, Project, Resource, ResourceKind,
-    State, Status, Task, TimeRange, Usage,
-)
+from cranepm.domain.model import (Availability, Baseline, BaselineDates, DeadlineKind, Resource, ResourceKind, State,
+                                  Status, Task, Usage)
 from cranepm.engine.critical_path import CpmScheduler
 from cranepm.engine.health import BudgetUse, health
-from registries import TASK_TYPES
+from state_builder import HUMAN, NY, WEEKDAYS, ZONES, state as built_state, task, utc
 
-NY = ZoneInfo("America/New_York")
-WEEKDAYS = tuple((TimeRange(time(9), time(17)),) if d < 5 else () for d in range(7))
 DATA_DATE = datetime(2026, 11, 17, 14, tzinfo=timezone.utc)
 BUDGET = Resource("claude", "Claude usage", ResourceKind.BUDGET, "dollars", 10)
-
-
-def utc(text: str) -> datetime:
-    return datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
-
-
-def task(ident: str, hours: float, deadline: str | None = None, kind: DeadlineKind = DeadlineKind.HARD,
-         **fields: object) -> Task:
-    return Task(ident, ident.split("-")[0], ident, "Why.", "Done.", "code", fields.pop("status", Status.NOT_STARTED),  # type: ignore[arg-type]
-                "human", hours=hours, deadline=None if deadline is None else Deadline(utc(deadline), kind), **fields)  # type: ignore[arg-type]
+state = partial(built_state, project_category={"b": "service"}, resources=(HUMAN, BUDGET),
+                availabilities=(Availability("human", NY.key, WEEKDAYS),), at_risk_float_hours=8)
 
 
 TASKS = (
-    task("a-0", 2.5, "2026-11-17T16:00"),
-    task("a-1", 2, "2026-11-16T22:00", usage=(Usage("claude", 6),)),
-    task("a-2", 16, "2026-11-18T22:00"),
+    task("a-0", 2.5, deadline="2026-11-17T16:00"),
+    task("a-1", 2, deadline="2026-11-16T22:00", usage=(Usage("claude", 6),)),
+    task("a-2", 16, deadline="2026-11-18T22:00"),
     task("a-3", 4, usage=(Usage("claude", 3),)),
-    task("a-4", 4, "2026-11-17T22:00", DeadlineKind.SOFT),
+    task("a-4", 4, deadline="2026-11-17T22:00", kind=DeadlineKind.SOFT),
     task("a-5", 1, status=Status.CANCELLED, usage=(Usage("claude", 5),)),
-    task("b-1", 24, "2026-11-18T22:00", DeadlineKind.SOFT),
+    task("b-1", 24, deadline="2026-11-18T22:00", kind=DeadlineKind.SOFT),
 )
 
 
-def state(*tasks: Task, threshold: float = 8, budgets: tuple[Resource, ...] = (BUDGET,)) -> State:
-    return State((Project("a", "A", "Goal.", "research"), Project("b", "B", "Goal.", "service")), tasks,
-                 (Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1), *budgets),
-                 (Availability("human", "America/New_York", WEEKDAYS),),
-                 categories=(Category("research"), Category("service")), task_types=TASK_TYPES,
-                 at_risk_float_hours=threshold)
-
-
 def checked(s: State, baseline: Baseline | None = None):  # type: ignore[no-untyped-def]
-    return health(s, CpmScheduler().schedule(s, DATA_DATE, {"America/New_York": NY}), baseline)
+    return health(s, CpmScheduler().schedule(s, DATA_DATE, ZONES), baseline)
 
 
 def test_late_and_will_miss_hard_apart_from_soft_each_most_hours_past_first() -> None:
@@ -76,7 +56,7 @@ def test_late_and_will_miss_hard_apart_from_soft_each_most_hours_past_first() ->
 
 
 def test_late_tasks_come_earliest_deadline_first() -> None:
-    early = task("a-8", 1, "2026-11-16T15:00")
+    early = task("a-8", 1, deadline="2026-11-16T15:00")
     assert checked(state(*TASKS, early)).late == ("a-8", "a-1")
 
 
@@ -87,19 +67,18 @@ def test_critical_is_every_open_task_with_no_float_least_float_first() -> None:
 def test_at_risk_is_every_other_open_task_with_float_below_the_threshold_least_float_first() -> None:
     assert checked(state(*TASKS)).at_risk == ("a-4",)
     # At 13 working hours a-3's float of 12 is below it too, after a-4's 4.
-    assert checked(state(*TASKS, threshold=13)).at_risk == ("a-4", "a-3")
+    assert checked(state(*TASKS, at_risk_float_hours=13)).at_risk == ("a-4", "a-3")
 
 
 def test_the_at_risk_threshold_comes_from_the_state_and_bounds_only_the_tasks_with_float() -> None:
     # At 4 working hours, a-4's float of 4 is not below it; the critical tasks stay critical.
-    found = checked(state(*TASKS, threshold=4))
+    found = checked(state(*TASKS, at_risk_float_hours=4))
     assert (found.at_risk, found.critical) == ((), ("b-1", "a-1", "a-0", "a-2"))
-    assert checked(state(*TASKS, threshold=0)).critical == ("b-1", "a-1", "a-0", "a-2")
+    assert checked(state(*TASKS, at_risk_float_hours=0)).critical == ("b-1", "a-1", "a-0", "a-2")
 
 
 def test_plant_a_done_task_with_no_float_is_never_at_risk_late_or_missing() -> None:
-    done = task("a-6", 2, "2026-11-16T22:00", status=Status.DONE, actual_start=utc("2026-11-16T14:00"),
-                actual_finish=utc("2026-11-17T14:00"))
+    done = task("a-6", 2, deadline="2026-11-16T22:00", status=Status.DONE, actual_start=utc("2026-11-16T14:00"), actual_finish=utc("2026-11-17T14:00"))
     found = checked(state(*TASKS, done))
     assert "a-6" not in (*found.late, *found.will_miss_hard, *found.critical, *found.at_risk)
 
@@ -123,7 +102,7 @@ def test_a_budgets_use_is_every_task_but_the_cancelled_ones_against_its_capacity
 
 def test_no_budget_resource_gives_no_budget_findings() -> None:
     plain = [t if not t.usage else Task(**{**t.__dict__, "usage": ()}) for t in TASKS]
-    assert checked(state(*plain, budgets=())).budgets == ()
+    assert checked(state(*plain, resources=(HUMAN,))).budgets == ()
 
 
 def test_the_weeks_are_the_schedules_weekly_hours() -> None:

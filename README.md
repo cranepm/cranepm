@@ -14,45 +14,50 @@
 [![Docs](https://readthedocs.org/projects/cranepm/badge/?version=stable)](https://docs.cranepm.org)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24761366-blue)](https://doi.org/10.5281/zenodo.24761366)
 
-CranePM plans your work so that every task carries the reason it exists:
+*Purpose-driven project management and execution.*
 
-- Each project states its purpose, intent and objectives in a `GOVERNANCE.md`.
-- Each task names the objective it serves.
+<!-- Shared introduction: start -->
+The value of work lies in what it accomplishes. As you entrust more work to AI, the question becomes how to carry your intent into the finished work while directing more of it with the judgment and attention you have.
 
-It schedules the tasks around your time and the hours your AI agents can work:
+CranePM operationalizes your decision-making framework in the work itself. You express what your projects exist to accomplish, the principles by which you pursue them and the objectives that show them succeeding. Agents reason from this governance through a shared decision method. Every task names an objective it serves. You retain authority over the purposes, principles and judgments that direct the work, while entrusting agents with the reasoning and execution those grounds support.
 
-- your holidays and days off
-- your meetings and travel
-- any other fixed blocks you enter
+CranePM connects that decision architecture to a planning and execution system. It schedules work across projects against human availability, agent capacity, dependencies and deadlines, and tracks budget use. Working hours, holidays, recurring commitments and exceptions bring work and life into one planning model.
 
-Every schedule:
+The plan, governance and project histories carry the state of the work across sessions. In the configured Claude Code integration, agents can take up ready tasks and work within guarded boundaries; commits in onboarded repositories report task progress. Settled decisions and their recorded grounds become resources for subsequent reasoning. The architecture is designed to make more work delegable as those resources accumulate.
 
-- places each task only in hours when whoever does it is available
-- puts meeting hard deadlines first, in a search that stops after a fixed amount of work
-- is given even when that search finds none that meets every hard deadline
-- reports each deadline it misses, with the hours it lands past it
-- comes out the same from the same plan and the same moment
+CranePM is built so that what you intend carries through to the finished work, and your attention can return to what the work exists to accomplish.
+<!-- Shared introduction: end -->
 
-You read the plan in a dashboard on your own machine, in five views: Projects, Today, Calendar,
-Gantt and Tasks.
+## Working with CranePM
 
-CranePM is for a person who runs many projects at once, with AI agents doing part of the work, and
-wants each agent session to start knowing what its work is for:
+CranePM runs locally: the plan and its history live in files you own. Its Claude Code plugin provides the current agent execution integration; other agent tools can use the CLI and method, but do not automatically receive the plugin's guards.
 
-- You hold the why and decide.
-- The agents work in their own tool, such as Claude Code.
-- CranePM holds the plan. An agent runs `cranepm brief --here` to learn what its folder is part of,
-  and its commits name their task and report its progress to CranePM on their own.
+CranePM is used by its maintainer to conduct research and direct its own development. Establish the governance with your agent, turn its objectives into a plan, entrust ready work to agents, and exercise your judgment when the decision method calls for it. The history of that work informs the next decisions. The scheduler's quality and speed are measured on benchmark problems and a real plan; the [evaluation](https://docs.cranepm.org/en/stable/claims.html) describes the broader research questions.
 
-CranePM runs locally: your plan lives in plain files in a folder of your own, and nothing is sent
-anywhere. The manual is at [docs.cranepm.org](https://docs.cranepm.org).
+- [Understand](https://docs.cranepm.org/en/stable/why.html): how purpose, authority, resources and continuity make one system.
+- [Govern](https://docs.cranepm.org/en/stable/governance.html): establish the why and the grounds for decisions.
+- [Plan and execute](https://docs.cranepm.org/en/stable/plan.html): plan work, schedule it and [delegate execution](https://docs.cranepm.org/en/stable/onboard.html#sessions-start-from-the-project).
+- [Use](https://docs.cranepm.org/en/stable/install.html): install, [try the example](https://docs.cranepm.org/en/stable/example.html) and start your own plan.
+- [Evaluate](https://docs.cranepm.org/en/stable/claims.html): explore the research questions and evidence; see the [scheduling validation](https://docs.cranepm.org/en/stable/validation.html).
+
+The manual is at [docs.cranepm.org](https://docs.cranepm.org).
 
 ## Install
 
 <!-- The manual includes the install text from here to its end (manual/install.md). -->
-You need git, which keeps your plan's history. CranePM runs on Python 3.12, 3.13 or 3.14. Python 3.15
-waits on OR-Tools, the solver CranePM schedules with, which has no release for it yet. CranePM is
-developed and used day to day on macOS. CI checks it on macOS and Ubuntu. No check runs on Windows.
+Git is a prerequisite. CranePM uses it to preserve the history of your plan and projects, record
+the grounds for decisions, associate work with tasks and integrate delegated work across branches.
+Version history also supports a clean working surface: keep the files the current work uses in
+the working tree, and recover superseded versions from Git when needed. Agents can then work
+from the active files rather than reason over parallel drafts and obsolete copies. CranePM's
+full governed execution uses a versioned data home and onboarded Git repositories; the example
+plan can be explored before initializing its history.
+
+CranePM runs on Python 3.12, 3.13 or 3.14. Python 3.15
+waits on OR-Tools, the solver CranePM schedules with, which has no release for it yet. CranePM
+supports macOS, where it is developed, used day to day and checked in CI. CI also checks it on
+Ubuntu, for information only: Ubuntu is not supported, and its checks have not yet passed. No check
+runs on Windows.
 
 Install it with [uv](https://docs.astral.sh/uv/), which gives CranePM an environment of its own,
 with a supported Python, and puts `cranepm` on your `PATH`. Get uv with its installer, or another way
@@ -104,7 +109,7 @@ describes it.
    ```
 
    - It schedules the plan and opens the dashboard in your browser.
-   - It says each step as it starts, since the first schedule takes up to about 15 seconds, then
+   - It says each step as it starts, since the first schedule may take time to solve, then
      prints the dashboard's address. Ctrl-C stops it.
    - It warns that the example's data home is not a git repository, so its inputs have no history.
      Run `git init` in `~/cranepm-example/data` to keep one.
@@ -113,7 +118,7 @@ describes it.
    one):
 
    ```sh
-   cd ~/cranepm-example/seminar && cranepm brief --here   # what this folder is part of, and its open tasks
+   cd ~/cranepm-example/seminar && cranepm brief --here   # what this folder is part of, and the work ready now
    cranepm brief e8k8447m                             # one task: why, when, and what it waits on
    cranepm health                                     # what is late, will miss its deadline, or is at risk
    cranepm find gauge                                 # the nodes whose words match
@@ -159,18 +164,9 @@ Then build the plan. Each of these commands checks `nodes.jsonl` before it write
 
 CranePM's work runs from governance down by the decision method (`method/decision-method.md`), which
 traces each choice against the working principles (`method/working-principles.md`). Both are plain
-text, for any agent tool or none, and the manual carries them.
+text, for any agent tool or none, and the [decision method guide](https://docs.cranepm.org/en/stable/decision-method.html) explains how to apply them to a choice.
 
-For Claude Code, the plugin in `method/`:
-
-- loads the working principles at the start of every session in an onboarded project, unless a
-  `CLAUDE.md` the session loads already imports them
-- starts every such session with the project's brief, `cranepm brief --here`, or says so when
-  `cranepm` is not on PATH
-- adds `/cranepm:governance`, which drafts a project's `GOVERNANCE.md` with you in chat, and with no
-  plan yet, makes your data home and its root
-- adds `/cranepm:trace-decision`, which traces a choice by the method and records it in the commit
-  that makes it
+The current Claude Code plugin provides session-start briefs, `/cranepm:governance`, which drafts a project's governance with you, `/cranepm:trace-decision`, which traces a choice and records it in the commit that makes it, lead and worker roles, and guarded execution in onboarded places. The form of a recorded decision is checked by the commit hook `cranepm onboard` installs, in any agent tool. The [execution guide](https://docs.cranepm.org/en/stable/onboard.html#sessions-start-from-the-project) describes what the plugin checks, what it instructs agents to do, and what requires configuration. The macOS shell write boundary requires the shell-prefix setting; other agent tools do not automatically inherit these controls.
 
 Install it from this repository's marketplace, which holds the latest release, the one uv and pip install:
 

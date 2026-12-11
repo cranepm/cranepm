@@ -1,19 +1,29 @@
 f84kdjss  Collect conference dates
-Project   : 0ga8bnxh  Fixture paper
-Status    : not_started
-Owner     : agents
-Type      : documentation
-Hours     : 3
-Remaining : none
-To start  : cranepm status f84kdjss in_progress
+Status     : not_started
+Owner      : agents
+Est. Hours : 3
+Project    : 0ga8bnxh  Fixture paper
+Serves     : contract-carries
+Type       : documentation
+Remaining  : none
+To start   : cranepm status f84kdjss in_progress
 
 WHY
-Purpose: Know which meetings the result can go to.
-Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
-Serves: contract-carries. The contract carries the project's schedule and goal
+Know which meetings the result can go to.
 
 DONE WHEN
-Dates listed.
+- Dates listed.
+
+GOAL
+Show that the contract carries one small project's schedule and intent end to end.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/fx/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit f84kdjss, when the task itself is wrong
+Report     : cranepm report f84kdjss, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : Mon 2026-11-16 15:00 EST

@@ -11,35 +11,30 @@ than the last commit is refused, with nothing written.
 """
 
 import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from cranepm.cli.datahome import WORKSPACE_KEY, settings_path
+from cranepm.cli.governance import WORKSPACE_PREFIX
 from cranepm.cli.hook import HOOK
-from cranepm.cli.nodes import canonical_text, parse
-from datahome_builder import commit_all, git, records, update_node, write_data_home, write_records
-from scratch_governance import PAPER, ROOT as ROOT_ID
+from cranepm.cli.nodes import MOVED_POINTER, canonical_text, parse
+from datahome_builder import committed_data_home, group_record, records, update_node, write_records
+from scratch_git import commit_all, git
+from scratch_governance import FIXTURE_ROOT, PAPER, TALK
+from conftest import cli
 
-ROOT = Path(__file__).resolve().parents[2]
 TASK = "kvksfbxw"  # Review analysis, not started
 GROUP = "hnc9x8q1"  # Analysis
 THEIRS = "w7x2q9rk"  # the other session's task, added by hand and left uncommitted
-
-
-def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)],
-                          capture_output=True, text=True, cwd=ROOT)
 
 
 @pytest.fixture()
 def home(tmp_path: Path) -> Path:
     """The fixture as a data home in git, its pre-commit hook installed and keeping, in `checked`, the
     nodes.jsonl each commit's check read."""
-    built = write_data_home(tmp_path / "data")
-    commit_all(built, "fixture as a data home")
+    built = committed_data_home(tmp_path / "data")
     hook = Path(git(built, "rev-parse", "--git-path", "hooks").strip())
     hook = (hook if hook.is_absolute() else built / hook) / "pre-commit"
     hook.parent.mkdir(parents=True, exist_ok=True)
@@ -146,7 +141,7 @@ def test_a_writer_of_a_node_holding_an_uncommitted_change_is_refused(home: Path,
 
 
 def test_an_add_resting_on_an_uncommitted_node_is_refused(home: Path) -> None:
-    group = {"id": "g4h8n2pd", "kind": "group", "title": "Another session's group", "parent": PAPER}
+    group = group_record("g4h8n2pd", "Another session's group", PAPER)
     write_records(home, [*records(home), group])
     before, head = (home / "nodes.jsonl").read_bytes(), git(home, "rev-parse", "HEAD")
     made = cli("add", "group", "parent=g4h8n2pd", "title=Beneath it", "--data-home", home)
@@ -176,7 +171,7 @@ def test_a_register_commits_its_entry_alone_and_another_sessions_changes_stay_un
     made = cli("register", "category", "outreach", "--weekly-target", "2", "--data-home", home)
     assert made.returncode == 0, made.stderr
     assert "registered category outreach in " in made.stdout and "; committed in the data home as " in made.stdout
-    assert subject(home) == f"chore({ROOT_ID}): registered, category outreach\n"
+    assert subject(home) == f"chore({FIXTURE_ROOT}): registered, category outreach\n"
     committed_user = git(home, "show", "HEAD:user.toml")
     assert committed_user.endswith('\n[[categories]]\nname = "outreach"\nweekly_target_hours = 2.0\n')
     assert 'name = "theirs"' not in committed_user and 'name = "theirs"' in user.read_text()
@@ -201,7 +196,7 @@ def test_a_fmt_commits_the_last_commits_canonical_form_alone(home: Path, tmp_pat
     made = cli("fmt", "--data-home", home)
     assert made.returncode == 0, made.stderr
     assert "wrote its canonical form" in made.stdout and "; committed in the data home as " in made.stdout
-    assert subject(home) == f"chore({ROOT_ID}): formatted, nodes.jsonl in its canonical form\n"
+    assert subject(home) == f"chore({FIXTURE_ROOT}): formatted, nodes.jsonl in its canonical form\n"
     assert git(home, "show", "HEAD:nodes.jsonl") == canonical_text(parse("\n".join(lines), "fixture"))
     assert (tmp_path / "checked").read_text() == git(home, "show", "HEAD:nodes.jsonl")   # the hook checked it
     assert left_uncommitted(home) == [canonical_text([planted]).strip()]
@@ -222,7 +217,7 @@ def test_a_fmt_moves_each_projects_parents_to_parent_and_commits_it_alone(home: 
     made = cli("fmt", "--data-home", home)
     assert made.returncode == 0, made.stderr
     assert "3 projects' parents moved to parent" in made.stdout, made.stdout
-    assert subject(home) == (f"chore({ROOT_ID}): formatted, nodes.jsonl in its canonical form; "
+    assert subject(home) == (f"chore({FIXTURE_ROOT}): formatted, nodes.jsonl in its canonical form; "
                              "3 projects' parents moved to parent\n")
     assert git(home, "show", "HEAD:nodes.jsonl") == canonical_text(rooted)
     assert (tmp_path / "checked").read_text() == git(home, "show", "HEAD:nodes.jsonl")   # the hook checked it
@@ -233,13 +228,49 @@ def test_a_fmt_moves_each_projects_parents_to_parent_and_commits_it_alone(home: 
 
 def test_a_fmt_refuses_a_project_whose_parents_name_two_and_writes_nothing(home: Path) -> None:
     """The control: a parents holding two ids names no one parent, so fmt moves nothing and names it."""
-    update_node(home, PAPER, parent=None, parents=[ROOT_ID, "xxxxxxxx"])
+    update_node(home, PAPER, parent=None, parents=[FIXTURE_ROOT, "xxxxxxxx"])
     git(home, "commit", "-q", "--no-verify", "-am", "two parents")
     before, head = (home / "nodes.jsonl").read_bytes(), git(home, "rev-parse", "HEAD")
     made = cli("fmt", "--data-home", home)
     assert made.returncode == 1
     assert f"project {PAPER} (Fixture paper): parents is not a field of a project" in made.stderr
     assert (home / "nodes.jsonl").read_bytes() == before and git(home, "rev-parse", "HEAD") == head
+
+
+# A project's governance pointer by a path of the disk is lost when the workspace moves, as on a machine whose
+# workspace lies elsewhere: fmt makes each one naming a GOVERNANCE.md in the workspace relative to it, so the data
+# home loads once the workspace moves, as its places do. A pointer outside the workspace, the root's, is kept.
+def move_workspace(workspace: Path, to: Path) -> None:
+    """Move the workspace folder to `to`, and the settings with it."""
+    workspace.rename(to)
+    settings_path().write_text(f'{WORKSPACE_KEY} = "{to}"\n')
+
+
+def test_a_fmt_makes_each_pointer_in_the_workspace_relative_to_it_so_a_moved_workspace_loads(
+        home: Path, tmp_path: Path, isolated_settings: Path) -> None:
+    workspace, moved = isolated_settings, tmp_path / "moved"
+    for pid in (PAPER, TALK):
+        current = Path(next(r for r in records(home) if r["id"] == pid)["governance"])
+        (workspace / pid).mkdir()
+        (workspace / pid / "GOVERNANCE.md").write_text(current.read_text())
+        update_node(home, pid, governance=str(workspace / pid / "GOVERNANCE.md"))
+    root_pointer = next(r for r in records(home) if r["id"] == FIXTURE_ROOT)["governance"]
+    commit_all(home, "pointers by a path of the disk")
+    move_workspace(workspace, moved)  # the control: before fmt, the moved workspace loses both
+    lost = cli("load", "--data-home", home, "--db", tmp_path / "s.db")
+    assert lost.returncode == 1 and lost.stderr.count(MOVED_POINTER) == 2, lost.stderr
+    move_workspace(moved, workspace)
+    made = cli("fmt", "--data-home", home)
+    assert made.returncode == 0, made.stderr
+    assert "; 2 governance pointers made relative to the workspace or the data home" in made.stdout, made.stdout
+    pointers = {r["id"]: r["governance"] for r in committed(home) if r["kind"] == "project"}
+    assert (pointers[PAPER], pointers[TALK], pointers[FIXTURE_ROOT]) == (
+        f"{WORKSPACE_PREFIX}{PAPER}/GOVERNANCE.md", f"{WORKSPACE_PREFIX}{TALK}/GOVERNANCE.md", root_pointer)
+    assert git(home, "status", "--porcelain") == ""
+    assert cli("fmt", "--data-home", home, "--check").returncode == 0  # nothing left to move
+    move_workspace(workspace, moved)
+    loaded = cli("load", "--data-home", home, "--db", tmp_path / "s.db")
+    assert loaded.returncode == 0, loaded.stderr
 
 
 def test_a_fmt_of_an_uncommitted_change_alone_writes_it_and_commits_nothing(home: Path) -> None:

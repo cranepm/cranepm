@@ -3,26 +3,28 @@
 the user's, and with `--own-plan` on the fixture's data home with a weekly target added."""
 
 import json
-import os
 import re
 import sys
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
+from cranepm.engine.errors import SolverError
+from repository_files import BENCHMARKS
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks"))
+sys.path.insert(0, str(BENCHMARKS))
 
 from datahome_builder import records, write_data_home  # noqa: E402
 from scale_benchmark import (  # noqa: E402
-    EXAMPLE_INPUTS, OWN_PLAN, PRIVATE, PROJECT_TREE, REAL_PLAN, Result, Stage, TimedScheduler, example_user, main,
-    read_user, report, solve, stopped_early)
-from cranepm import TECHNICAL_NAME  # noqa: E402
-from cranepm.cli.datahome import DATA_KEY  # noqa: E402
+    AFTER_CHANGE, EXAMPLE_INPUTS, FIRST, OWN_PLAN, PRIVATE, PROJECT_TREE, PROVING, REAL_PLAN, SOLVED, CommandTime,
+    Result, Stage, TimedScheduler, example_user, main, plan_summary, read_user, report, solve, stage_rows, stages,
+    stopped_early)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "property"))
 
 from networks import sized_state  # noqa: E402
+from conftest import settings_naming
 
 DD = datetime(2026, 11, 30, 14, 0, tzinfo=timezone.utc)
 
@@ -71,6 +73,73 @@ def test_a_stage_short_of_its_optimum_or_a_run_with_no_schedule_is_flagged() -> 
     assert not stopped_early(result([optimal]))
     assert stopped_early(result([optimal, feasible]))
     assert stopped_early(result([], "no schedule within the work limit"))
+    assert not stopped_early(replace(result([optimal]), proving=[optimal]))
+    assert stopped_early(replace(result([optimal]), proving=[feasible]))  # the dated schedule is the proving solve's
+
+
+def test_the_summary_counts_the_proving_solves_stages() -> None:
+    first = Result("100", 0, 100, 70, 90, [Stage("finish", "OPTIMAL", 10, 10.0, 0.25)], None, 1.0, 1.0)
+    proving = replace(first, seed=1, proving=[Stage("finish", "FEASIBLE", 9, 8.0, 0.5)])
+    [summary] = [line for line in report([first, proving], "`user.toml`", DD, "a machine", date(2026, 1, 2)).splitlines()
+                 if line.startswith("| 100 | 2 | ")]
+    assert "| 1 of 2 | 0.50, 0.75 |" in summary  # det-s: 0.25, and 0.25 + 0.5
+
+
+def test_the_real_plans_summary_gives_each_stage_from_the_solve_it_dates_and_names_it() -> None:
+    first = [Stage("soft-deadline lateness", "OPTIMAL", 8, 8.0, 0.1), Stage("finish", "OPTIMAL", 90, 90.0, 0.1)]
+    proving = [Stage("soft-deadline lateness", "OPTIMAL", 4, 4.0, 0.2), Stage("finish", "FEASIBLE", 80, 70.0, 10.0)]
+    commands = [CommandTime("cranepm brief --here", AFTER_CHANGE, 0.5, True), CommandTime("cranepm brief x", SOLVED, 0.4, False)]
+    tree = Result(PROJECT_TREE, None, 13, 9, 4, first, None, 2.0, 2.5, commands=commands, proving=proving)
+
+    def by_stage(result: Result) -> list[str]:
+        return plan_summary(result, DD, "a machine", date(2026, 1, 2)).split("## Summary by stage")[1].strip().splitlines()
+
+    [line, _, _, _, hard, soft, target, finish] = by_stage(tree)
+    assert f"the {PROVING} solve's" in line  # the solve the run dates, named
+    assert (soft, finish) == ("| soft-deadline lateness | yes | 1 h late |",  # 4 calendar slots, the proving solve's
+                              "| finish | no | the best found within the work limit |")
+    assert (hard, target) == ("| hard-deadline lateness | - | no open task has one |",
+                              "| weekly-target shortfall | - | none set in the plan |")
+    [line, _, _, _, _, soft, _, finish] = by_stage(replace(tree, proving=[]))  # no proving solve: the first's
+    assert f"the {FIRST} solve's" in line
+    assert (soft, finish) == ("| soft-deadline lateness | yes | 2 h late |", "| finish | yes | proven least |")
+
+
+class ProvingRaises(TimedScheduler):
+    """CranePM's scheduler, its proving solve made to raise as it starts the stage after `stages` of its own."""
+
+    def __init__(self, stages: int) -> None:
+        super().__init__()
+        self.reached = stages
+
+    def _solve(self, tr, zone):
+        if self.solves:  # the first solve has ended: this is the proving solve
+            minimize, started = tr.model.minimize, []
+
+            def minimize_until(term):
+                started.append(term)
+                if len(started) > self.reached:
+                    raise SolverError("no schedule within the work limit: planted")
+                return minimize(term)
+
+            tr.model.minimize = minimize_until
+        return super()._solve(tr, zone)
+
+
+@pytest.mark.parametrize("reached", [1, 0])
+def test_a_proving_solve_that_raises_gives_the_real_plans_summary_the_first_solves_stages_and_no_schedule_dated(
+        reached: int) -> None:
+    scheduler = ProvingRaises(reached)
+    result = solve(PROJECT_TREE, None, sized_state(1, 16, example_user(DD), DD), DD, scheduler)
+    [(first, _), (proving, _)] = scheduler.solves
+    assert result.error is not None and len(proving) == reached  # positive control: the plant raised partway
+    commands = [CommandTime("cranepm brief --here", AFTER_CHANGE, 0.5, True), CommandTime("cranepm brief x", SOLVED, 0.4, False)]
+    summary = plan_summary(replace(result, commands=commands), DD, "a machine", date(2026, 1, 2))
+    [line, _, _, _, *rows] = summary.split("## Summary by stage")[1].strip().splitlines()
+    assert f"the {FIRST} solve's" in line and "CranePM dates none" in line
+    assert "the one CranePM dates" not in line
+    assert result.stages == stages(first) and rows == stage_rows(replace(result, proving=[], error=None))
+    assert rows[-1] == "| finish | yes | proven least |"  # the first solve's, which reached the finish stage
 
 
 def test_the_report_orders_the_stages_as_the_objective_does() -> None:
@@ -81,13 +150,20 @@ def test_the_report_orders_the_stages_as_the_objective_does() -> None:
     every = Result("100", 1, 100, 70, 90, [stage("hard-deadline lateness"), stage("soft-deadline lateness"),
                                             stage("finish")], None, 1.0, 1.0)
     text = report([no_hard, every], "`user.toml`", DD, "a machine", date(2026, 1, 2))
-    assert "| network | seed | tasks | open | hard-deadline lateness | soft-deadline lateness | finish |" in text
+    assert "| network | seed | solve | tasks | open | hard-deadline lateness | soft-deadline lateness | finish |" in text
 
 
-def settings_naming(home: Path) -> None:
-    """The scratch settings (conftest's isolated_settings) name `home` as the user's data home."""
-    config = Path(os.environ["XDG_CONFIG_HOME"]) / TECHNICAL_NAME / "config.toml"
-    config.write_text(config.read_text() + f'{DATA_KEY} = "{home}"\n')
+def test_the_stages_wall_counts_every_solve_and_each_solve_has_its_own_row() -> None:
+    scheduler = TimedScheduler()
+    result = solve("16", 1, sized_state(1, 16, example_user(DD), DD), DD, scheduler)
+    [(first, first_wall), (proving, proving_wall)] = scheduler.solves  # every stage proved optimal: two solves ran
+    assert first and all(s.status == "OPTIMAL" for s in first)
+    assert (result.stages, result.proving) == (stages(first), stages(proving)) and proving
+    assert (result.solve_wall_seconds, result.proving_wall_seconds) == (first_wall + proving_wall, proving_wall)
+    assert result.wall_seconds - result.solve_wall_seconds < 1  # translation and dating alone lie outside the solves
+    every = report([result], "`user.toml`", DD, "a machine", date(2026, 1, 2)).split("## Every network")[1]
+    rows = [line.split(" | ") for line in every.splitlines() if line.startswith("| 16 | 1 | ")]
+    assert [(row[2], row[-2]) for row in rows] == [(FIRST, f"{first_wall:.2f}"), (PROVING, f"{proving_wall:.2f}")]
 
 
 def test_a_run_by_default_takes_the_showcases_settings_never_the_users(tmp_path: Path) -> None:
@@ -132,12 +208,15 @@ def test_a_run_on_the_users_own_plan_reports_the_map_and_each_network_stage_by_s
     rows = [json.loads(line) for line in results.read_text().splitlines()]
     assert [(r["network"], r["seed"]) for r in rows] == [(PROJECT_TREE, None), ("8", 0), ("8", 1)]
     assert all(r["stages"][-1]["tier"] == "finish" for r in rows)
+    assert any(r["proving"] for r in rows)  # so the second run below reads a proving solve's stages back
     summary = (folder / "reports" / f"{REAL_PLAN}-2026-01-02.md").read_text()
     tree = rows[0]
     after = max(c["seconds"] for c in tree["commands"] if c["when"] == "right after a change")
     assert (f"| the user's own plan | 13 | {tree['open_tasks']} | {tree['dependencies']} | {tree['wall_seconds']:.2f} "
             f"| {tree['provisional_wall_seconds']:.2f} | {after:.2f} |") in summary
-    stages = {s["tier"]: s for s in tree["stages"]}
+    assert tree["proving"]  # the project tree's proving solve ran, so its stages are the summary's
+    assert f"Each stage's result is the {PROVING} solve's" in summary
+    stages = {s["tier"]: s for s in tree["proving"]}
     soft = stages["soft-deadline lateness"]
     assert (f"| soft-deadline lateness | {'yes' if soft['status'] == 'OPTIMAL' else 'no'} | "
             f"{soft['value'] / 4:g} h late |") in summary  # calendar slots, four an hour

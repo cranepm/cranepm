@@ -10,7 +10,8 @@ so every dependency still comes from PyPI. Standard library only: the Python run
 environment, and nothing else of its own reaches it.
 
 In a scratch folder, with scratch settings, store and git configuration, so nothing of the user's is read
-or written, it runs `cranepm --version`, which must print the version the wheel's name carries, and what a
+or written, it runs `cranepm --version`, which must print the version the wheel's name carries, checks that
+the commit convention reads the working principles' kinds from the installed package, and runs what a
 newcomer runs: `cranepm init` (from their agent's answers file), `cranepm
 load`, `cranepm export`, and `cranepm dashboard`, whose index page, every file it names and the data file it must serve
 from the installed package; the page and its style sheets must name no other host. The installed
@@ -33,6 +34,7 @@ import time
 import venv
 from pathlib import Path
 from urllib.request import urlopen
+from repository_files import README_FILE
 
 ANSWERS = {
     "title": "First plan",
@@ -48,9 +50,11 @@ CSS_URL = re.compile(r"""url\(\s*['"]?([^'")]+)""")
 LINKED = re.compile(r"""\]\(\s*<?([^)\s>]+)|(?:src|srcset|href)="([^"]+)\"""")  # Markdown links, HTML attributes
 ABSOLUTE = re.compile(r"^(?:https://|mailto:|#)")
 WAIT = 600  # seconds an index may take to list a release just uploaded
-README = Path(__file__).resolve().parents[1] / "README.md"
 DESCRIBED = ("import importlib.metadata as m, json; d = m.metadata('cranepm'); "
              "print(json.dumps([d['Description-Content-Type'], d.get_payload()]))")
+# Where the commit convention reads the working principles from, and the kinds it finds there.
+PRINCIPLED = ("from cranepm.cli.commits import kinds_in, working_principles as w; "
+              "print(w(), len(kinds_in(w().read_text())) if w().is_file() else 0)")
 
 
 def fail(why: str) -> None:
@@ -81,12 +85,20 @@ def fetched_release(pip: Path, index: str, requirement: str, into: Path) -> Path
 def described(python: Path, cwd: Path) -> None:
     """The installed package's description is the README, as Markdown, so its index page is not blank."""
     kind, body = json.loads(run([str(python), "-c", DESCRIBED], dict(os.environ), cwd))
-    if kind != "text/markdown" or body.strip() != README.read_text().strip():
-        fail(f"the package's description is not {README.name} as Markdown: {kind!r}, {len(body or '')} characters")
+    if kind != "text/markdown" or body.strip() != README_FILE.read_text().strip():
+        fail(f"the package's description is not {README_FILE.name} as Markdown: {kind!r}, {len(body or '')} characters")
     relative = [target for pair in LINKED.findall(body) for target in pair if target and not ABSOLUTE.match(target)]
     if relative:
         fail(f"the package's description links relatively, which its index page cannot follow: {relative}")
-    print(f"clean install: the package's description is {README.name}, {len(body)} characters of {kind}")
+    print(f"clean install: the package's description is {README_FILE.name}, {len(body)} characters of {kind}")
+
+
+def principled(python: Path, cwd: Path, environment: Path) -> None:
+    """The installed package carries the working principles, and the commit convention reads its kinds there."""
+    path, kinds = run([str(python), "-c", PRINCIPLED], dict(os.environ), cwd).strip().rsplit(" ", 1)
+    if not Path(path).resolve().is_relative_to(environment.resolve()) or int(kinds) == 0:
+        fail(f"the commit convention reads the working principles from {path}, {kinds} kinds, not from the package")
+    print(f"clean install: the package carries the working principles, with {kinds} kinds")
 
 
 def versioned(cranepm: Path, cwd: Path, wheel: Path) -> None:
@@ -156,6 +168,7 @@ def main(argv: list[str]) -> None:
     print(f"clean install: installed {Path(package).name} into a fresh environment from {sys.executable}")
     described(bin_dir / "python", scratch)
     versioned(cranepm, scratch, Path(package))
+    principled(bin_dir / "python", scratch, environment)
 
     gitconfig = scratch / "gitconfig"
     gitconfig.write_text("[user]\n\tname = clean install\n\temail = clean-install@example.invalid\n"

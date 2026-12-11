@@ -5,12 +5,13 @@ planted empty copyright and on a LICENSE whose line names another year.
 
 import re
 import runpy
-import shutil
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+from scratch_copy import repository_copy
+from session_machine import REPO_ROOT
+
 CONF = "manual/conf.py"
 LICENSE = "LICENSE"
 LICENSE_LINE = re.compile(r"^Copyright \(c\) (.+)$", re.M)
@@ -31,15 +32,13 @@ def copyright_problems(root: Path) -> list[str]:
 
 
 def test_the_manuals_footer_names_the_licenses_holder_and_year() -> None:
-    assert copyright_problems(ROOT) == []
+    assert copyright_problems(REPO_ROOT) == []
 
 
 @pytest.fixture
 def copy(tmp_path: Path) -> Path:
     """The files manual/conf.py reads, copied, which agree before any plant."""
-    for name in CONF_READS:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / name, tmp_path / name)
+    repository_copy(tmp_path, CONF_READS)
     assert copyright_problems(tmp_path) == []
     return tmp_path
 

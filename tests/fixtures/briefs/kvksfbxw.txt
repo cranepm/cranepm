@@ -1,21 +1,30 @@
 kvksfbxw  Review analysis
-Project   : 0ga8bnxh  Fixture paper
-Status    : not_started
-Owner     : human
-Type      : analysis
-Hours     : 8
-Remaining : none
-To start  : cranepm status kvksfbxw in_progress
-Parent    : hnc9x8q1  Analysis
+Status     : not_started
+Owner      : human
+Est. Hours : 8
+Project    : 0ga8bnxh  Fixture paper
+Serves     : contract-carries
+Parent     : hnc9x8q1  Analysis
+Type       : analysis
+Remaining  : none
+To start   : cranepm status kvksfbxw in_progress
 
 WHY
-Purpose: Check the agent's figures before they enter the draft.
-Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
-Serves: contract-carries. The contract carries the project's schedule and goal
-Parent purpose (hnc9x8q1): Turn the sources into the result the draft reports.
+Check the agent's figures before they enter the draft.
 
 DONE WHEN
-Review notes resolved.
+- Review notes resolved.
+
+GOAL
+Show that the contract carries one small project's schedule and intent end to end.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/fx/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit kvksfbxw, when the task itself is wrong
+Report     : cranepm report kvksfbxw, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : Mon 2026-11-16 15:00 EST

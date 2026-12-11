@@ -160,8 +160,7 @@ class ResourceSlots(WorkingSlots):
             ranges = self.availability.weekly[day.weekday()]
         slots: set[int] = set()
         for r in ranges:
-            start = datetime.combine(day, r.start, tzinfo=self.zone)
-            end = datetime.combine(day, r.end, tzinfo=self.zone)
+            start, end = r.on(day, self.zone)
             slots.update(range(slot_ceil(start), slot_floor(end)))
         if slots:
             slots -= self._blocked(min(slots), max(slots) + 1)  # pragma: no mutate (equivalent: a wider window blocks only slots that are not in `slots`)

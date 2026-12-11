@@ -68,14 +68,14 @@ from cranepm.cli.datahome import (
     read_settings,
     settings_path,
 )
-from cranepm.cli.governance import governance_path
+from cranepm.cli.governance import governance_path, pointer_text
 from cranepm.cli.hook import install_hook
 from cranepm.cli.inputs import InputError, short
 from cranepm.cli.interview import (DRAFT_KEYS, EXISTS, Answers, Draft, answers_where, draft_from_answers, problems, read_answers,
                                    shown, trace, write)
 from cranepm.cli.nodes import NODES_FILE, canonical_text, parse
-from cranepm.cli.onboard import AGENT_INSTRUCTIONS, AGENTS_FILE, pointer_text
-from cranepm.cli.places import GOVERNANCE_FILE, MARKER, marker_file, marker_text, read_marker
+from cranepm.cli.onboard import AGENT_INSTRUCTIONS, AGENTS_FILE
+from cranepm.cli.places import GOVERNANCE_FILE, MARKER, marker_text, read_marker
 from cranepm.cli.revise import revise as revised
 from cranepm.domain.model import Category, DomainError
 
@@ -257,7 +257,7 @@ def make(home: Path, setup: Setup) -> tuple[str, list[str]]:
     governance = write(home, setup.draft)
     root = new_id(set())
     record: dict[str, Any] = {"id": root, "kind": "project", "title": " ".join(setup.draft.title.split()),
-                              "governance": pointer_text(governance, home), "category": setup.category}
+                              "governance": pointer_text(governance, home, setup.workspace), "category": setup.category}
     workspace = setup.workspace
     under = workspace is not None and (home == workspace.resolve() or workspace.resolve() in home.parents)
     if under:
@@ -412,8 +412,8 @@ def on_this_machine(home: Path) -> list[str]:
 def placed_workspace(home: Path) -> Path | None:
     """The projects folder the data home's own record implies: the folder its marker's project places it in, read
     from that project's places; None when the data home is no place, or its records cannot be read."""
-    found = marker_file(home)
-    project = read_marker(found, ".").project if found else None
+    found = home / MARKER
+    project = read_marker(found, ".").project if found.is_file() else None
     try:
         records = parse((home / NODES_FILE).read_text(), str(home / NODES_FILE))
     except (OSError, InputError):
@@ -523,13 +523,14 @@ def permit(allowed: bool | None) -> str:
 def governance(folder: Path, answers: Answers | None, settled: bool, revise: bool = False, note: str | None = None) -> str:
     """`cranepm governance <folder>`: write the folder's GOVERNANCE.md from an agent's answers and return what to
     tell the user; with answers not yet settled, the draft, and nothing written. With `revise`, the answers revise
-    the GOVERNANCE.md the folder holds, and `note` is the body of the revision's commit (cranepm/cli/revise.py)."""
-    if answers is None:
-        raise InputError(NO_ANSWERS)
+    the GOVERNANCE.md the folder holds, or with none re-point the open tasks serving objectives it no longer holds,
+    and `note` is the body of the revision's commit (cranepm/cli/revise.py)."""
     if note is not None and not revise:
         raise InputError("--note-file goes with --revise: a new GOVERNANCE.md is committed by onboarding, with its own note")
-    if revise:
+    if revise:  # with no answers, the file as it stands, and the open tasks serving objectives it no longer holds
         return revised(folder, answers, settled, note)
+    if answers is None:
+        raise InputError(NO_ANSWERS)
     folder = folder.expanduser().resolve()
     path = folder / "GOVERNANCE.md"
     if path.exists():

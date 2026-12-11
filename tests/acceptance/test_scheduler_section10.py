@@ -8,15 +8,14 @@ in November), the agents the same unless a case says otherwise; data date Monday
 """
 
 from dataclasses import replace
-from datetime import datetime, time, timezone
+from datetime import datetime, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
+from functools import partial
 
 import pytest
 
 from cranepm.domain.model import (
-    Availability, Category, Deadline, DeadlineKind, Dependency, FixedBlock, Project, Resource, ResourceKind, State,
-    Status, Task, TimeRange,
+    Availability, Category, Deadline, DeadlineKind, Dependency, FixedBlock, Project, State, Status, Task,
 )
 from cranepm.engine import critical_path
 from cranepm.engine import objective
@@ -27,24 +26,12 @@ from cranepm.engine.schedule import HeldUp, HoldKind, Schedule
 from cranepm.engine.slots import slot_floor
 from cranepm.engine.translation import Translation
 from registries import TASK_TYPES
+from state_builder import AGENTS, AROUND_THE_CLOCK, EVERY_DAY, HUMAN, NY, WEEKDAYS, ZONES, state as built_state, task, utc
 
-NY = "America/New_York"
-ZONES = {NY: ZoneInfo(NY)}
-RESOURCES = (Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1),
-             Resource("agents", "Agents", ResourceKind.RENEWABLE, "hours", 5))
-NINE_TO_FIVE = tuple((TimeRange(time(9), time(17)),) if d < 5 else () for d in range(7))
-EVERY_DAY = tuple((TimeRange(time(9), time(17)),) for _ in range(7))
+RESOURCES = (HUMAN, AGENTS)
+HUMAN_HOURS, AGENTS_HOURS = Availability("human", NY.key, WEEKDAYS), Availability("agents", NY.key, WEEKDAYS)
+state = partial(built_state, resources=RESOURCES, availabilities=(HUMAN_HOURS, AGENTS_HOURS))
 MONDAY = "2026-11-16T14:00"
-
-
-def utc(text: str) -> datetime:
-    return datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
-
-
-def task(ident: str, hours: float = 8, owner: str = "human", deps: tuple[str, ...] = (), **kwargs: Any) -> Task:
-    return Task(ident, kwargs.pop("parent", ident.split("-")[0]), ident, "Why.", "Done.", "code",
-                kwargs.pop("status", Status.NOT_STARTED), owner, hours=hours,
-                dependencies=tuple(Dependency(p) for p in deps), **kwargs)
 
 
 def hard(at: str) -> Deadline:
@@ -53,16 +40,6 @@ def hard(at: str) -> Deadline:
 
 def soft(at: str) -> Deadline:
     return Deadline(utc(at), DeadlineKind.SOFT)
-
-
-def state(*tasks: Task, human: Availability | None = None, agents_weekly=NINE_TO_FIVE,  # type: ignore[no-untyped-def]
-          categories: tuple[Category, ...] = (Category("research"), Category("service")),
-          project_category: dict[str, str] | None = None) -> State:
-    names = sorted({t.parent for t in tasks})
-    kinds = project_category or {}
-    projects = tuple(Project(p, p.upper(), "Goal.", kinds.get(p, "research")) for p in names)
-    availabilities = (human or Availability("human", NY, NINE_TO_FIVE), Availability("agents", NY, agents_weekly))
-    return State(projects, tasks, RESOURCES, availabilities, categories=categories, task_types=TASK_TYPES)
 
 
 def solve(s: State, data_date: str = MONDAY, scheduler: Any = None) -> Schedule:
@@ -82,7 +59,7 @@ def test_availability_a_task_spanning_a_weekend_pauses_across_it() -> None:
 
 
 def test_availability_plant_with_weekends_worked_the_task_does_not_pause() -> None:
-    s = state(task("a-1", hours=12), human=Availability("human", NY, EVERY_DAY))
+    s = state(task("a-1", hours=12), availabilities=(Availability("human", NY.key, EVERY_DAY), AGENTS_HOURS))
     assert solve(s, "2026-11-20T14:00").tasks["a-1"].finish == utc("2026-11-21T18:00")
 
 
@@ -93,7 +70,7 @@ def test_availability_a_task_crossing_a_holiday_pauses_across_it() -> None:
 
 
 def test_availability_plant_without_holidays_the_task_works_thanksgiving() -> None:
-    s = state(task("a-1", hours=16), human=Availability("human", NY, NINE_TO_FIVE, holidays=None))
+    s = state(task("a-1", hours=16), availabilities=(Availability("human", NY.key, WEEKDAYS, holidays=None), AGENTS_HOURS))
     assert solve(s, "2026-11-25T14:00").tasks["a-1"].finish == utc("2026-11-26T22:00")
 
 
@@ -107,7 +84,7 @@ def test_availability_a_deadline_on_a_non_working_day_sets_the_late_finish_at_th
 
 
 def test_availability_plant_with_weekends_worked_the_late_finish_is_the_deadline() -> None:
-    s = state(task("a-1", deadline=hard("2026-11-21T18:00")), LONG_AGENT_TASK, human=Availability("human", NY, EVERY_DAY))
+    s = state(task("a-1", deadline=hard("2026-11-21T18:00")), LONG_AGENT_TASK, availabilities=(Availability("human", NY.key, EVERY_DAY), AGENTS_HOURS))
     assert solve(s).tasks["a-1"].late_finish == utc("2026-11-21T18:00")
 
 
@@ -115,7 +92,7 @@ MEETING = FixedBlock("Meeting", utc("2026-11-16T16:00"), utc("2026-11-16T17:00")
 
 
 def test_availability_a_fixed_block_inside_a_task_adds_its_hour() -> None:
-    s = state(task("a-1", hours=4), human=Availability("human", NY, NINE_TO_FIVE, fixed_blocks=(MEETING,)))
+    s = state(task("a-1", hours=4), availabilities=(Availability("human", NY.key, WEEKDAYS, fixed_blocks=(MEETING,)), AGENTS_HOURS))
     assert span(solve(s), "a-1") == (utc("2026-11-16T14:00"), utc("2026-11-16T19:00"))
 
 
@@ -145,8 +122,7 @@ def test_objective_a_plant_without_the_hard_deadline_tier_the_deadline_is_missed
 # ----- Objective: every open task is placed, deadline-free work included -----
 
 def test_objective_b_every_open_task_is_placed_deadline_free_work_included() -> None:
-    s = solve(state(task("a-1", hours=4), task("a-2", hours=8, deadline=hard("2026-11-16T22:00")),
-                    task("a-3", hours=2, owner="agents"), task("a-4", hours=0, deps=("a-1",))))
+    s = solve(state(task("a-1", hours=4), task("a-2", hours=8, deadline=hard("2026-11-16T22:00")), task("a-3", hours=2, owner="agents"), task("a-4", hours=0, after=("a-1",))))
     assert all(t.start is not None and t.finish is not None for t in s.tasks.values())
 
 
@@ -161,8 +137,7 @@ FRIDAY = "2026-11-20T14:00"
 def _behind_and_ahead(*extra: Task) -> State:
     # Friday holds the week's last 8 working hours. Service has its 8 h done (ahead); research has none (behind).
     # b-2 is shorter, so the finish tier alone would place it first.
-    return state(task("a-1", hours=8), task("b-2", hours=4), DONE_SERVICE, *extra,
-                 categories=TARGETS, project_category=KINDS)
+    return state(task("a-1", hours=8), task("b-2", hours=4), DONE_SERVICE, *extra, categories=TARGETS, project_category=KINDS)
 
 
 def test_objective_c_a_category_behind_its_weekly_target_is_favored() -> None:
@@ -190,9 +165,8 @@ def test_objective_f_plant_counting_agents_hours_lets_the_category_ahead_go_firs
 
 def _attended_and_own(share: float = 0.5) -> State:
     # Two attended agent tasks and one of the user's own, 4 h each, all free to start Monday 09:00 New York.
-    the_human = Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1, attended_share=share)
-    s = state(task("a-1", hours=4, owner="agents", attended=True), task("a-2", hours=4, owner="agents", attended=True),
-              task("a-3", hours=4))
+    the_human = replace(HUMAN, attended_share=share)
+    s = state(task("a-1", hours=4, owner="agents", attended=True), task("a-2", hours=4, owner="agents", attended=True), task("a-3", hours=4))
     return replace(s, resources=(the_human, RESOURCES[1]))
 
 
@@ -207,17 +181,16 @@ def test_delegation_attended_work_at_a_whole_share_runs_one_at_a_time() -> None:
     assert starts == [utc("2026-11-16T14:00"), utc("2026-11-16T18:00"), utc("2026-11-17T14:00")]
 
 
-AROUND_THE_CLOCK = tuple((TimeRange(time(0), time(23, 45)),) for _ in range(7))
 
 
 def test_delegation_an_attended_agent_task_runs_only_in_the_humans_availability() -> None:
     # From Monday 16:00 New York: one hour on Monday, three on Tuesday morning, though agents work all night.
-    s = solve(state(task("a-1", hours=4, owner="agents", attended=True), agents_weekly=AROUND_THE_CLOCK), "2026-11-16T21:00")
+    s = solve(state(task("a-1", hours=4, owner="agents", attended=True), availabilities=(HUMAN_HOURS, Availability("agents", NY.key, AROUND_THE_CLOCK))), "2026-11-16T21:00")
     assert span(s, "a-1") == (utc("2026-11-16T21:00"), utc("2026-11-17T17:00"))
 
 
 def test_delegation_plant_the_same_task_unattended_runs_overnight() -> None:
-    s = solve(state(task("a-1", hours=4, owner="agents"), agents_weekly=AROUND_THE_CLOCK), "2026-11-16T21:00")
+    s = solve(state(task("a-1", hours=4, owner="agents"), availabilities=(HUMAN_HOURS, Availability("agents", NY.key, AROUND_THE_CLOCK))), "2026-11-16T21:00")
     assert s.tasks["a-1"].finish == utc("2026-11-17T01:00")
 
 
@@ -243,9 +216,7 @@ def _attended_toward_target() -> State:
     # Friday holds the week's last 8 h. Research (target 4 h) can be met only by a-1, attended agent work,
     # 8 h at a half share: 4 h of the user's. Service (target 1 h) by b-1, 4 h of the user's own. Attended work and the
     # user's own work cannot share a slot, so one of them waits for Monday: a-1 first falls 1 h short, b-1 first 2 h.
-    return state(task("a-1", hours=8, owner="agents", attended=True), task("b-1", hours=4),
-                 categories=(Category("research", weekly_target_hours=4), Category("service", weekly_target_hours=1)),
-                 project_category=KINDS)
+    return state(task("a-1", hours=8, owner="agents", attended=True), task("b-1", hours=4), categories=(Category("research", weekly_target_hours=4), Category("service", weekly_target_hours=1)), project_category=KINDS)
 
 
 def test_objective_f_the_humans_attended_share_counts_toward_its_categorys_target() -> None:
@@ -277,8 +248,8 @@ def test_plant_without_the_soft_deadline_tier_the_soft_deadline_is_missed() -> N
 def _weekly(*tasks: Task, data_date: str = MONDAY, categories: tuple[Category, ...] = (), kinds: dict[str, str] | None = None,
             human: Availability | None = None, agents: Availability | None = None,
             share: float = 0.5) -> int:
-    s = state(*tasks, categories=categories, project_category=kinds, human=human)
-    the_human = Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1, attended_share=share)
+    s = state(*tasks, categories=categories, project_category=kinds, availabilities=(human or HUMAN_HOURS, AGENTS_HOURS))
+    the_human = replace(HUMAN, attended_share=share)
     if agents is not None:
         s = replace(s, availabilities=(s.availabilities[0], agents))
     s = replace(s, resources=(the_human, RESOURCES[1]))
@@ -316,7 +287,7 @@ def test_weekly_shortfall_on_a_weekend_with_no_working_hour_left_is_the_whole_ta
 def test_the_week_is_the_humans_in_his_zone_not_utcs_nor_the_agents() -> None:
     # Monday 04:00Z is Sunday 23:00 in New York, the end of a week with no working hour left: research's 8 h
     # are all short. Read in UTC (the agents' zone here), the week would start Monday and hold the user's 8 h.
-    agents = Availability("agents", "UTC", NINE_TO_FIVE)
+    agents = Availability("agents", "UTC", WEEKDAYS)
     assert _weekly(task("a-1", hours=8), data_date="2026-11-16T04:00", agents=agents,
                    categories=(Category("research", weekly_target_hours=8), Category("service"))) == 8 * 16
 
@@ -350,15 +321,14 @@ def test_the_agents_run_five_tasks_at_a_time_and_the_sixth_waits() -> None:
 
 def test_a_state_with_no_human_schedules_the_agents_work() -> None:
     s = State((Project("a", "A", "Goal.", "research"),), (task("a-1", hours=2, owner="agents"),), (RESOURCES[1],),
-              (Availability("agents", NY, NINE_TO_FIVE),), categories=(Category("research"),), task_types=TASK_TYPES)
+              (Availability("agents", NY.key, WEEKDAYS),), categories=(Category("research"),), task_types=TASK_TYPES)
     assert solve(s).tasks["a-1"].finish == utc("2026-11-16T16:00")
 
 
 def test_a_cancelled_task_with_no_predecessor_passes_no_lag_on_through_another() -> None:
     # c-1 and c-2 are cancelled; c-1 has no predecessor, so neither holds a-3, whatever the lag after c-2.
     cancelled = {"status": Status.CANCELLED}
-    s = solve(state(task("a-1", **cancelled), task("a-2", deps=("a-1",), **cancelled),
-                    replace(task("a-3", hours=2), dependencies=(Dependency("a-2", 5),))))
+    s = solve(state(task("a-1", **cancelled), task("a-2", after=("a-1",), **cancelled), replace(task("a-3", hours=2), dependencies=(Dependency("a-2", 5),))))
     assert s.tasks["a-3"].start == utc("2026-11-16T14:00")
 
 
@@ -367,8 +337,7 @@ def test_a_cancelled_task_after_a_done_one_passes_its_finish_on_from_before_the_
     # Wednesday 17:00 New York and a-2, cancelled, passes that finish on: a-3's four working hours of lag after it
     # end Thursday 13:00, before the data date, so a-3, critical, starts at the data date, not four hours after it.
     done = {"status": Status.DONE, "actual_start": utc("2026-11-11T14:00"), "actual_finish": utc("2026-11-11T22:00")}
-    s = solve(state(task("a-1", **done), task("a-2", deps=("a-1",), status=Status.CANCELLED),
-                    replace(task("a-3", hours=2), dependencies=(Dependency("a-2", 4),))))
+    s = solve(state(task("a-1", **done), task("a-2", after=("a-1",), status=Status.CANCELLED), replace(task("a-3", hours=2), dependencies=(Dependency("a-2", 4),))))
     assert span(s, "a-3") == (utc("2026-11-16T14:00"), utc("2026-11-16T16:00"))
     assert s.tasks["a-3"].critical
 
@@ -377,14 +346,13 @@ def test_a_cancelled_task_after_a_done_one_passes_its_finish_on_past_the_data_da
     # a-1 finished Friday 15:00 New York; a-2, cancelled, passes that on, and a-3's four working hours of lag after it
     # run Friday 15:00 to 17:00 and Monday 09:00 to 11:00, so a-3 starts Monday 11:00, two hours after the data date.
     done = {"status": Status.DONE, "actual_start": utc("2026-11-13T14:00"), "actual_finish": utc("2026-11-13T20:00")}
-    s = solve(state(task("a-1", **done), task("a-2", deps=("a-1",), status=Status.CANCELLED),
-                    replace(task("a-3", hours=2), dependencies=(Dependency("a-2", 4),))))
+    s = solve(state(task("a-1", **done), task("a-2", after=("a-1",), status=Status.CANCELLED), replace(task("a-3", hours=2), dependencies=(Dependency("a-2", 4),))))
     assert span(s, "a-3") == (utc("2026-11-16T16:00"), utc("2026-11-16T18:00"))
 
 
 def test_many_equal_quarter_hour_tasks_are_scheduled_and_fit_the_horizon() -> None:
     # Forty quarter hours of the user's work: ten hours, so they run into Tuesday. At a work limit of 2 deterministic
-    # seconds the forty equal tasks spend it all in presolve's symmetry work and no schedule is found.
+    # seconds the forty equal tasks spend it all in presolve's probing and clique work and no schedule is found.
     s = solve(state(*(task(f"a-{k}", hours=0.25) for k in range(1, 41))))
     assert max(t.finish for t in s.tasks.values() if t.finish is not None) == utc("2026-11-17T16:00")
 
@@ -458,11 +426,10 @@ def test_objective_e_plant_pinning_tasks_in_progress_makes_the_deadline_wait() -
 # ----- Late: an open task whose deadline has passed -----
 
 def _late_cases() -> Schedule:
-    return solve(state(task("a-1", hours=2, deadline=soft("2026-11-13T22:00")),       # passed: late
-                       task("a-2", hours=8, deadline=soft("2026-11-16T15:00")),       # ahead, but missed: not late
-                       task("a-3", hours=1, owner="agents", deadline=hard("2026-11-20T22:00")),  # on time
-                       task("a-4", hours=1, status=Status.DONE, actual_start=utc("2026-11-12T14:00"),
-                            actual_finish=utc("2026-11-12T15:00"), deadline=hard("2026-11-10T22:00"))))
+    return solve(state(task("a-1", hours=2, deadline=soft("2026-11-13T22:00")), # passed: late
+                       task("a-2", hours=8, deadline=soft("2026-11-16T15:00")), # ahead, but missed: not late
+                       task("a-3", hours=1, owner="agents", deadline=hard("2026-11-20T22:00")), # on time
+                       task("a-4", hours=1, status=Status.DONE, actual_start=utc("2026-11-12T14:00"), actual_finish=utc("2026-11-12T15:00"), deadline=hard("2026-11-10T22:00"))))
 
 
 def test_late_an_open_task_past_its_deadline_is_late_and_one_ahead_of_it_is_not() -> None:
@@ -514,8 +481,7 @@ def test_only_the_task_whose_release_frees_the_resource_holds_a_task_up() -> Non
     # The user: a-1 (2 h) from 09:00 New York; a-2 waits for agents' x-1 and runs 11:00 to 13:00; a-3 (4 h) then
     # waits for the human. a-2 held a-3 up; a-1, released at 11:00 with the human busy after, did not, so a-1 is a final
     # task with float to the project's finish, Monday 22:00Z: 6 h.
-    s = solve(state(task("a-1", hours=2), task("a-2", hours=2, deps=("x-1",)), task("a-3", hours=4),
-                    task("x-1", hours=2, owner="agents")))
+    s = solve(state(task("a-1", hours=2), task("a-2", hours=2, after=("x-1",)), task("a-3", hours=4), task("x-1", hours=2, owner="agents")))
     assert [s.tasks[i].start for i in ("a-1", "a-2", "a-3")] == [utc("2026-11-16T14:00"), utc("2026-11-16T16:00"),
                                                                   utc("2026-11-16T18:00")]
     assert (s.tasks["a-2"].held_up_by, s.tasks["a-3"].held_up_by) == (HeldUp("x-1", HoldKind.DEPENDENCY),
@@ -531,7 +497,7 @@ def test_a_quarter_hour_task_holds_up_the_task_after_it() -> None:
 def test_a_resource_with_room_left_holds_no_task_up() -> None:
     # The human at a whole attended share: a-6 (attended, 5 h) waits for the human's own a-5 (4 h, shorter, so first). Four
     # agents' tasks run beside a-5 and leave a fifth session free, so they did not hold a-6 up.
-    the_human = Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1, attended_share=1.0)
+    the_human = replace(HUMAN, attended_share=1.0)
     agents = tuple(task(f"a-{k}", hours=4, owner="agents") for k in range(1, 5))
     s = replace(state(*agents, task("a-5", hours=4), task("a-6", hours=5, owner="agents", attended=True)),
                 resources=(the_human, RESOURCES[1]))
@@ -583,13 +549,13 @@ def test_the_solve_reports_each_stage_of_the_objective() -> None:
     assert all(st.deterministic_seconds >= 0 for st in scheduler.stages)
 
 
-def test_the_solver_runs_on_one_worker_with_a_fixed_seed_and_a_work_limit() -> None:
+def test_the_solver_runs_on_one_worker_with_a_fixed_seed_a_work_limit_and_its_presolve_iterations() -> None:
     from ortools.sat.python.cp_model import CpSolver
     solver = CpSolver()
-    SolverParameters(work_limit=3.5, random_seed=7).apply(solver)
+    SolverParameters(work_limit=3.5, random_seed=7, presolve_iterations=1).apply(solver)
     p = solver.parameters
-    assert (p.num_workers, p.interleave_search, p.random_seed, p.max_deterministic_time, p.max_time_in_seconds) == (
-        1, False, 7, 3.5, float("inf"))
+    assert (p.num_workers, p.interleave_search, p.random_seed, p.max_deterministic_time, p.max_time_in_seconds,
+            p.max_presolve_iterations) == (1, False, 7, 3.5, float("inf"), 1)
 
 
 def test_several_workers_take_turns_under_interleaved_search() -> None:
@@ -600,9 +566,10 @@ def test_several_workers_take_turns_under_interleaved_search() -> None:
 
 
 def test_a_stage_the_work_limit_ends_short_of_optimal_still_gives_its_schedule() -> None:
-    # Network 23 at two hundredths of a deterministic second: a stage ends FEASIBLE.
+    # Network 29 at two hundredths of a deterministic second: a stage ends FEASIBLE, whether presolve runs three
+    # iterations or two. So small a work limit is a knife edge: a little more or less ends a stage UNKNOWN instead.
     from property.networks import random_state
-    network, dd, zones = random_state(23)
+    network, dd, zones = random_state(29)
     scheduler = PyJobShopScheduler(SolverParameters(work_limit=0.02))
     scheduler.schedule(network, dd, zones)
     assert "FEASIBLE" in [st.status for st in scheduler.stages]

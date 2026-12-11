@@ -18,9 +18,8 @@ from typing import Any
 
 import pytest
 import yaml
+from repository_files import RELEASE_WORKFLOW
 
-ROOT = Path(__file__).resolve().parents[1]
-WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 CHAIN = ["build", "testpypi", "testpypi-install", "pypi", "github-release"]
 RELEASE = "github-release"  # makes the tag a GitHub Release once PyPI has the package
 TRUSTED = {"testpypi": "https://test.pypi.org/legacy/", "pypi": None}  # job and environment name: upload URL
@@ -102,11 +101,11 @@ def problems(text: str) -> list[str]:
 
 
 def test_the_workflow_holds() -> None:
-    assert problems(WORKFLOW.read_text()) == []
+    assert problems(RELEASE_WORKFLOW.read_text()) == []
 
 
 def test_the_runs_own_token_is_no_stored_secret() -> None:
-    text = WORKFLOW.read_text().replace("  pypi:\n", "  pypi:\n    env:\n      GH_TOKEN: ${{ github.token }}\n", 1)
+    text = RELEASE_WORKFLOW.read_text().replace("  pypi:\n", "  pypi:\n    env:\n      GH_TOKEN: ${{ github.token }}\n", 1)
     assert problems(text) == []
 
 
@@ -147,6 +146,6 @@ PLANTS = {
 @pytest.mark.parametrize("plant", PLANTS)
 def test_a_planted_fault_is_found(plant: str) -> None:
     old, new = PLANTS[plant]
-    text = WORKFLOW.read_text()
+    text = RELEASE_WORKFLOW.read_text()
     assert old in text
     assert problems(text.replace(old, new, 1)) != []

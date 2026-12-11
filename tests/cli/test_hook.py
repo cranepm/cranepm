@@ -1,5 +1,6 @@
 """The data home's commit hook: `cranepm install-hook` writes it,
-and a commit of a nodes.jsonl that breaks the node schema, the tree or the canonical form is refused.
+and a commit of a nodes.jsonl that breaks the node schema, the tree or the canonical form is refused,
+as is a commit whose user.toml would not load with it.
 
 Each refusal is a planted error in an otherwise valid data home; the control is the same commit
 without the hook, which git takes.
@@ -7,32 +8,26 @@ without the hook, which git takes.
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 from cranepm import TECHNICAL_NAME
 from cranepm.cli.hook import EARLIER_HOOK_MARKERS, HOOK, HOOK_MARKER
-from datahome_builder import commit_all, git, records, write_data_home, write_records
-
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)],
-                          capture_output=True, text=True, cwd=ROOT)
+from datahome_builder import committed_data_home, records, write_records
+from scratch_git import git, git_result
+from conftest import cli
 
 
 def commit(home: Path, message: str = "change") -> subprocess.CompletedProcess[str]:
-    subprocess.run(["git", "-C", str(home), "add", "-A"], check=True)
-    return subprocess.run(["git", "-C", str(home), "commit", "-q", "-m", message], capture_output=True, text=True)
+    """Stage every change and commit it, the hook run: the finished commit, refused or made."""
+    git(home, "add", "-A")
+    return git_result(home, "commit", "-q", "-m", message)
 
 
 @pytest.fixture()
 def home(tmp_path: Path) -> Path:
-    built = write_data_home(tmp_path / "data")
-    commit_all(built, "fixture as a data home")
+    built = committed_data_home(tmp_path / "data")
     return built
 
 
@@ -139,6 +134,46 @@ def test_the_hook_reads_no_governance_so_a_project_awaiting_its_file_commits(hoo
                            else r for r in records(hooked)])
     assert commit(hooked).returncode == 0
     assert json.loads((hooked / "nodes.jsonl").read_text().splitlines()[0])["governance"].endswith("later/GOVERNANCE.md")
+
+
+# The agents' day as a871b5e wrote it in a data home: 23:59 lies off the availability's 15-minute grid.
+OFF_THE_GRID = ('["09:00", "17:00"]], fri', '["09:00", "23:59"]], fri')
+ON_THE_GRID = ('["09:00", "17:00"]], fri', '["09:00", "23:45"]], fri')
+
+
+def change_user_toml(home: Path, old: str, new: str) -> None:
+    user = home / "user.toml"
+    text = user.read_text()
+    assert old in text
+    user.write_text(text.replace(old, new, 1))
+
+
+def test_the_hook_refuses_a_user_toml_the_load_refuses_naming_its_error(hooked: Path) -> None:
+    change_user_toml(hooked, *OFF_THE_GRID)
+    result = commit(hooked)
+    assert result.returncode != 0
+    assert (f"{TECHNICAL_NAME}: commit refused: user.toml and nodes.jsonl (staged) do not load as `cranepm load` reads "
+            "them: resource human availability weekly thu: time range bounds must be local times on the 15-minute "
+            "grid, got 23:59:00") in result.stderr
+    assert git(hooked, "status", "--porcelain").strip() != ""  # nothing was committed
+
+
+def test_plant_without_the_hook_the_user_toml_off_the_grid_commits(home: Path) -> None:
+    change_user_toml(home, *OFF_THE_GRID)
+    assert commit(home).returncode == 0
+
+
+def test_the_hook_takes_a_user_toml_that_loads(hooked: Path) -> None:
+    change_user_toml(hooked, *ON_THE_GRID)
+    result = commit(hooked)
+    assert result.returncode == 0, result.stderr
+
+
+def test_the_hook_reads_user_toml_with_the_staged_nodes_so_a_category_in_use_stays(hooked: Path) -> None:
+    # The fixture's projects are in research, so a user.toml without it does not load with the staged nodes.
+    change_user_toml(hooked, '[[categories]]\nname = "research"\n\n', "")
+    result = commit(hooked)
+    assert result.returncode != 0 and "category 'research' is not registered" in result.stderr
 
 
 def test_check_nodes_outside_a_repository_says_nothing_was_staged_and_fails(tmp_path: Path) -> None:

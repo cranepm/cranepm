@@ -3,6 +3,7 @@ part of: (top level)
 places: none
 governance: @GOVERNANCE@/data/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
 state: 19% · 1 done · 11 open · 1 cancelled · finish Thu 2026-11-19
+goal: Show that one why, the root's, stands above all the fixture's work.
 
 OPEN TASKS
 id            title                          owner   status       finish      serves

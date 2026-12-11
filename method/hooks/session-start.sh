@@ -3,22 +3,16 @@
 # `principles` or `brief`. Claude Code caps each hook's output alone, so a long brief leaves the
 # principles whole. In a session started in a place of a CranePM project, the folder or one above it
 # holding the marker `.cranepm`, `principles` prints the working principles whole, unless a CLAUDE.md
-# the session loads already imports them, and then who holds the work in CranePM; `brief` prints the
+# the session loads already imports them, and then who holds the work in CranePM and where a request to
+# run the work goes, as the place's dispatch setting says; `brief` prints the
 # project's brief, `cranepm brief --here`, or says plainly that cranepm is not on PATH. Elsewhere both
 # print nothing.
 
 # The session's folder: the project's, as Claude Code passes it, else the folder the hook runs in.
 here=${CLAUDE_PROJECT_DIR:-$PWD}
 
-# Whether $1 or a folder above it holds a CranePM marker.
-in_place() {
-  dir=$1
-  while :; do
-    if [ -f "$dir/.cranepm" ]; then return 0; fi
-    if [ "$dir" = / ] || [ "$dir" = . ]; then return 1; fi
-    dir=$(dirname "$dir")
-  done
-}
+# in_place: whether a folder or one above it holds a CranePM marker; dispatch_on: whether the place turns dispatch on.
+. "${CLAUDE_PLUGIN_ROOT}/hooks/place.sh"
 
 # Whether the CLAUDE.md at $1 imports a working-principles.md that exists: an `@` line outside a fenced
 # block, its path read as Claude Code reads it (~/ for the home folder, else relative to the file).
@@ -60,7 +54,14 @@ case $1 in
     if ! imported; then
       cat "${CLAUDE_PLUGIN_ROOT}/working-principles.md" && echo
     fi
-    cat "${CLAUDE_PLUGIN_ROOT}/in-cranepm.md" ;;
+    # Who holds the work, then, on its last line, where a request to run the work goes: to the session itself where
+    # the place turns dispatch on, else to the lead. The routing names the plugin's files as
+    # ${CLAUDE_PLUGIN_ROOT}/<file>, which the session reads by their path.
+    routing=run-by-lead.md
+    if dispatch_on; then routing=run-by-session.md; fi
+    printf '%s ' "$(cat "${CLAUDE_PLUGIN_ROOT}/in-cranepm.md")"
+    root=$(printf '%s' "$CLAUDE_PLUGIN_ROOT" | sed 's/[\\|&]/\\&/g')
+    sed "s|\${CLAUDE_PLUGIN_ROOT}|$root|g" "${CLAUDE_PLUGIN_ROOT}/$routing" ;;
   brief)
     if command -v cranepm >/dev/null 2>&1; then
       cd "$here" && exec cranepm brief --here

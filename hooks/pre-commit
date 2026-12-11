@@ -8,7 +8,8 @@
 # - layer contracts: lint-imports
 # - types: mypy, strict on domain and engine
 # - scans: the vocabulary, no user data and no user value, no clock read in engine or domain, and the
-#   brand (each brand string as brand/README.md states it, and the old name nowhere it is not allowed)
+#   brand (each brand string as brand/README.md states it, and the old name nowhere it is not allowed),
+#   and the shared helpers' homes on the test modules the commit stages (tests/test_shared_helpers.py)
 # - each executable in hooks/local/, a clone's own checks where it has any, run
 #   with the snapshot of the commit and its index; any output or a nonzero exit refuses the commit
 set -u
@@ -40,10 +41,12 @@ check() {
 
 check "layer contracts (lint-imports)" env PYTHONPATH="$snap/src" lint-imports
 check "types (mypy)" env PYTHONPATH="$snap/src" mypy --cache-dir "$gitdir/fast-tier-mypy-cache"
-check "scans (vocabulary, user data, user values, clock, brand) and the store and contract guards" \
+check "scans (vocabulary, user data, user values, clock, brand, shared helpers) and the store and contract guards" \
   env GIT_DIR="$gitdir" GIT_WORK_TREE="$snap" GIT_INDEX_FILE="$index" PYTHONPATH="$snap/src" \
   pytest -q -p no:cacheprovider -p no:xdist \
-  tests/test_vocabulary.py tests/test_no_user_data.py tests/test_no_user_values.py tests/test_purity.py tests/test_brand.py tests/store tests/contract --ignore=tests/contract/test_generated_models.py
+  tests/test_vocabulary.py tests/test_no_user_data.py tests/test_no_user_values.py tests/test_purity.py tests/test_brand.py \
+  tests/test_shared_helpers.py::test_each_test_file_a_commit_stages_uses_the_shared_helpers_homes \
+  tests/store tests/contract --ignore=tests/contract/test_generated_models.py
 
 locals=0
 for extra in "$top"/hooks/local/*; do
@@ -59,4 +62,4 @@ if [ $failed -ne 0 ]; then
   echo "fast tier: the commit is refused (${seconds} s)" >&2
   exit 1
 fi
-echo "fast tier passed in ${seconds} s: layer contracts, types, 5 scans, $locals local check(s)" >&2
+echo "fast tier passed in ${seconds} s: layer contracts, types, 6 scans, $locals local check(s)" >&2

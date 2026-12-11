@@ -22,18 +22,16 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from cranepm.domain.model import (
-    Availability, AvailabilityException, Deadline, DeadlineKind, Dependency, FixedBlock, Group, Project, Resource,
-    ResourceKind, State, Status, Task, TimeRange,
+    Availability, AvailabilityException, Deadline, DeadlineKind, Dependency, FixedBlock, Group, Project, State, Status,
+    Task, TimeRange,
 )
 
 from registries import CATEGORIES, TASK_TYPES
+from state_builder import AGENTS, HUMAN
 
 UTC = timezone.utc
 ZONE_NAMES = ("America/New_York", "Europe/Berlin", "UTC")
-RESOURCES = (
-    Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1),
-    Resource("agents", "Agents", ResourceKind.RENEWABLE, "hours", 5),
-)
+RESOURCES = (HUMAN, AGENTS)
 
 
 def _q(rng: random.Random, lo: int, hi: int) -> float:

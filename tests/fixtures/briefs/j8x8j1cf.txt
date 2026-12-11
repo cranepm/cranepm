@@ -1,20 +1,29 @@
 j8x8j1cf  Run analysis
-Project   : 0ga8bnxh  Fixture paper
-Status    : in_progress
-Owner     : agents
-Type      : code
-Hours     : 8
-Remaining : 4
-Parent    : hnc9x8q1  Analysis
+Status     : in_progress
+Owner      : agents
+Est. Hours : 8
+Project    : 0ga8bnxh  Fixture paper
+Serves     : contract-carries
+Parent     : hnc9x8q1  Analysis
+Type       : code
+Remaining  : 4
 
 WHY
-Purpose: Produce the figures from the gathered sources.
-Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
-Serves: contract-carries. The contract carries the project's schedule and goal
-Parent purpose (hnc9x8q1): Turn the sources into the result the draft reports.
+Produce the figures from the gathered sources.
 
 DONE WHEN
-Figures committed.
+- Figures committed.
+
+GOAL
+Show that the contract carries one small project's schedule and intent end to end.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/fx/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit j8x8j1cf, when the task itself is wrong
+Report     : cranepm report j8x8j1cf, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : Fri 2026-11-13 09:00 EST

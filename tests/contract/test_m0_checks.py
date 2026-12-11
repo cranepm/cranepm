@@ -16,12 +16,11 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator, SchemaError
+from datahome_builder import FIXTURE_DATA
+from session_machine import REPO_ROOT
+from repository_files import DASHBOARD_SCHEMA, NODE_SCHEMA, PLUGIN
 
 NODE_ID = re.compile(r"^[0-9a-hjkmnp-tv-z]{8}$")  # eight characters of Crockford's base32
-
-ROOT = Path(__file__).resolve().parents[2]
-SCHEMA = json.loads((ROOT / "contract" / "dashboard-data.schema.json").read_text())
-FIXTURE = json.loads((ROOT / "contract" / "fixtures" / "minimal.json").read_text())
 
 
 def _task(data: dict[str, Any], slug: str) -> dict[str, Any]:
@@ -31,11 +30,11 @@ def _task(data: dict[str, Any], slug: str) -> dict[str, Any]:
 # ----- the fixture validates -----
 
 def test_k1_the_fixture_validates() -> None:
-    assert list(Draft202012Validator(SCHEMA).iter_errors(FIXTURE)) == []
+    assert list(Draft202012Validator(DASHBOARD_SCHEMA).iter_errors(FIXTURE_DATA)) == []
 
 
 def _k1_plant(change) -> dict[str, Any]:  # type: ignore[no-untyped-def]
-    planted = copy.deepcopy(FIXTURE)
+    planted = copy.deepcopy(FIXTURE_DATA)
     change(planted)
     return planted
 
@@ -48,17 +47,17 @@ def _k1_plant(change) -> dict[str, Any]:  # type: ignore[no-untyped-def]
     ("extra property", lambda d: _task(d, "kvksfbxw").__setitem__("shortName", "Review")),
 ])
 def test_k1_each_plant_fails_with_one_error(name: str, change) -> None:  # type: ignore[no-untyped-def]
-    assert len(list(Draft202012Validator(SCHEMA).iter_errors(_k1_plant(change)))) == 1, name
+    assert len(list(Draft202012Validator(DASHBOARD_SCHEMA).iter_errors(_k1_plant(change)))) == 1, name
 
 
 # ----- the schema is valid -----
 
 def test_k2_the_schema_is_valid_draft_2020_12() -> None:
-    Draft202012Validator.check_schema(SCHEMA)
+    Draft202012Validator.check_schema(DASHBOARD_SCHEMA)
 
 
 def test_k2_plant_an_unknown_type_is_refused() -> None:
-    planted = copy.deepcopy(SCHEMA)
+    planted = copy.deepcopy(DASHBOARD_SCHEMA)
     planted["$defs"]["Task"]["properties"]["title"]["type"] = "strng"
     with pytest.raises(SchemaError):
         Draft202012Validator.check_schema(planted)
@@ -108,9 +107,9 @@ def reference_problems(d: dict[str, Any]) -> list[str]:
 
 
 def test_k3_the_fixture_references_resolve_across_projects() -> None:
-    assert reference_problems(FIXTURE) == []
-    project_of = {t["id"]: t["project"] for t in FIXTURE["tasks"]}
-    crossing = [(t["id"], x["predecessor"]) for t in FIXTURE["tasks"] for x in t["dependencies"]
+    assert reference_problems(FIXTURE_DATA) == []
+    project_of = {t["id"]: t["project"] for t in FIXTURE_DATA["tasks"]}
+    crossing = [(t["id"], x["predecessor"]) for t in FIXTURE_DATA["tasks"] for x in t["dependencies"]
                 if project_of[x["predecessor"]] != t["project"]]
     assert crossing == [("vzqq7f7r", "s45tvwmk")]
 
@@ -130,20 +129,19 @@ def _rename_to_the_old_form(d: dict[str, Any]) -> None:
     (lambda d: d["projects"][0].__setitem__("parent", "zzzzzzzz"), "parent zzzzzzzz not a project or group in file"),
 ])
 def test_k3_each_plant_is_flagged(change, expected: str) -> None:  # type: ignore[no-untyped-def]
-    planted = copy.deepcopy(FIXTURE)
+    planted = copy.deepcopy(FIXTURE_DATA)
     change(planted)
     assert any(expected in p for p in reference_problems(planted))
 
 
 # ----- every schema property says what it means, citing nothing private -----
 
-NODES = json.loads((ROOT / "contract" / "nodes.schema.json").read_text())
 # Each principle's slug, read from the two files that define them: a working principle's line
 # starts "- <slug>. ", a design principle's table row "| <slug> | ".
 WORKING_SLUG = re.compile(r"^- ([a-z0-9]+(?:-[a-z0-9]+)+)\. ", re.M)
 DESIGN_SLUG = re.compile(r"^\| ([a-z0-9]+(?:-[a-z0-9]+)+) \| ", re.M)
-PRINCIPLE_SLUGS = (WORKING_SLUG.findall((ROOT / "method" / "working-principles.md").read_text())
-                   + DESIGN_SLUG.findall((ROOT / "docs" / "PRINCIPLES.md").read_text()))
+PRINCIPLE_SLUGS = (WORKING_SLUG.findall((PLUGIN / "working-principles.md").read_text())
+                   + DESIGN_SLUG.findall((REPO_ROOT / "docs" / "PRINCIPLES.md").read_text()))
 PRIVATE = re.compile(r"SPEC|M0|Principle \d|ruling|\bplan\b|\b[SWKDC]\d+\b|ask A\d|\b(?:"
                      + "|".join(map(re.escape, PRINCIPLE_SLUGS)) + r")\b")
 
@@ -163,25 +161,25 @@ def undescribed(schema: dict[str, Any]) -> list[str]:
     return found
 
 
-@pytest.mark.parametrize("schema", [SCHEMA, NODES], ids=["dashboard-data", "nodes"])
+@pytest.mark.parametrize("schema", [DASHBOARD_SCHEMA, NODE_SCHEMA], ids=["dashboard-data", "nodes"])
 def test_every_schema_property_says_what_it_means_citing_nothing_private(schema: dict[str, Any]) -> None:
     assert undescribed(schema) == []
 
 
 def test_plant_a_citation_or_a_missing_description_is_flagged() -> None:
-    planted = copy.deepcopy(SCHEMA)
+    planted = copy.deepcopy(DASHBOARD_SCHEMA)
     planted["$defs"]["Task"]["properties"]["purpose"]["description"] = "Why the task exists (SPEC" + "-V1 section 3)."  # built from parts, so no source line cites it
     planted["$defs"]["Task"]["properties"]["title"]["description"] = ""
     assert undescribed(planted) == ["Task.title", "Task.purpose"]
 
 
 def test_both_principle_files_give_their_slugs() -> None:
-    assert len(WORKING_SLUG.findall((ROOT / "method" / "working-principles.md").read_text())) > 1
-    assert len(DESIGN_SLUG.findall((ROOT / "docs" / "PRINCIPLES.md").read_text())) > 1
+    assert len(WORKING_SLUG.findall((PLUGIN / "working-principles.md").read_text())) > 1
+    assert len(DESIGN_SLUG.findall((REPO_ROOT / "docs" / "PRINCIPLES.md").read_text())) > 1
 
 
 @pytest.mark.parametrize("slug", PRINCIPLE_SLUGS)
 def test_plant_a_principle_cited_by_its_slug_is_flagged(slug: str) -> None:
-    planted = copy.deepcopy(SCHEMA)
+    planted = copy.deepcopy(DASHBOARD_SCHEMA)
     planted["$defs"]["Task"]["properties"]["purpose"]["description"] = f"Why the task exists ({slug})."
     assert undescribed(planted) == ["Task.purpose"]

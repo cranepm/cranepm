@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from hypothesis import given, strategies as st
 from jsonschema import Draft202012Validator
 from ortools.sat.python import cp_model
 from ortools.sat.python.cp_model import CpModel, CpSolver
@@ -33,10 +32,9 @@ from oracle.leveled import invariant_breaches, placement_breaches
 from oracle.recompute import Network, mismatches
 from oracle.worktime import QUARTER, WorkTime
 from property.networks import random_state
-
-ROOT = Path(__file__).resolve().parents[2]
-SCHEMA = json.loads((ROOT / "contract" / "dashboard-data.schema.json").read_text())
-SEEDS = st.integers(min_value=0, max_value=2**32 - 1)
+from property.parts import given_in_parts
+from session_machine import REPO_ROOT, SOURCE
+from repository_files import DASHBOARD_SCHEMA
 
 
 def run(seed: int, scheduler: Any = None) -> tuple[Any, ...]:
@@ -93,15 +91,15 @@ def availability_breaches(data: dict[str, Any], net: Network) -> list[str]:
 
 # ----- every written file validates -----
 
-@given(SEEDS)
+@given_in_parts()
 def test_every_written_file_validates_against_the_schema(seed: int) -> None:
     *_, data, _ = run(seed)
-    assert list(Draft202012Validator(SCHEMA).iter_errors(data)) == []
+    assert list(Draft202012Validator(DASHBOARD_SCHEMA).iter_errors(data)) == []
 
 
 # ----- the scheduler agrees with the oracles -----
 
-@given(SEEDS)
+@given_in_parts()
 def test_every_open_task_is_placed_within_precedence_availability_and_capacity(seed: int) -> None:
     state, _, zones, data, _ = run(seed)
     assert placement_breaches(data, state, zones) == []
@@ -127,19 +125,19 @@ def test_a_schedule_the_horizon_cuts_off_is_found_over_the_proven_horizon() -> N
     assert max(p.finish for p in schedule.projects.values() if p.finish) == datetime(2027, 11, 22, 11, tzinfo=timezone.utc)
 
 
-@given(SEEDS)
+@given_in_parts()
 def test_invariants_i_and_ii_with_resource_links_and_the_group_rule_hold(seed: int) -> None:
     state, _, zones, data, _ = run(seed)
     assert invariant_breaches(data, state, zones) == []
 
 
-@given(SEEDS)
+@given_in_parts()
 def test_the_critical_path_pass_equals_the_independent_recompute(seed: int) -> None:
     state, _, zones, data, _ = run(seed, CpmScheduler())
     assert mismatches(data, state, zones) == []
 
 
-@given(SEEDS)
+@given_in_parts()
 def test_the_critical_path_pass_holds_invariants_i_and_ii_and_the_group_rule(seed: int) -> None:
     state, dd, zones, data, _ = run(seed, CpmScheduler())
     assert check(data, Network(state, dd, zones).work) == []
@@ -147,19 +145,19 @@ def test_the_critical_path_pass_holds_invariants_i_and_ii_and_the_group_rule(see
 
 # ----- precedence and availability of the CPM pass, determinism -----
 
-@given(SEEDS)
+@given_in_parts()
 def test_the_critical_path_pass_holds_precedence(seed: int) -> None:
     state, dd, zones, data, _ = run(seed, CpmScheduler())
     assert precedence_breaches(data, Network(state, dd, zones)) == []
 
 
-@given(SEEDS)
+@given_in_parts()
 def test_the_critical_path_pass_schedules_nothing_outside_availability(seed: int) -> None:
     state, dd, zones, data, _ = run(seed, CpmScheduler())
     assert availability_breaches(data, Network(state, dd, zones)) == []
 
 
-@given(SEEDS)
+@given_in_parts()
 def test_the_same_state_and_data_date_give_the_same_bytes(seed: int) -> None:
     assert run(seed)[4] == run(seed)[4]
 
@@ -168,8 +166,8 @@ def test_output_is_the_same_under_different_hash_seeds() -> None:
     seeds = [str(s) for s in range(12)]
     outputs = []
     for hash_seed in ("0", "4242"):
-        env = {**os.environ, "PYTHONHASHSEED": hash_seed, "PYTHONPATH": os.pathsep.join([str(ROOT / "tests"), str(ROOT / "src")])}
-        done = subprocess.run([sys.executable, "-m", "property.networks", *seeds], env=env, cwd=ROOT,
+        env = {**os.environ, "PYTHONHASHSEED": hash_seed, "PYTHONPATH": os.pathsep.join([str(REPO_ROOT / "tests"), SOURCE])}
+        done = subprocess.run([sys.executable, "-m", "property.networks", *seeds], env=env, cwd=REPO_ROOT,
                               capture_output=True, text=True, check=True)
         outputs.append(done.stdout)
     assert outputs[0] and outputs[0] == outputs[1]
@@ -278,7 +276,7 @@ def first_hint_breaches(state: Any, dd: datetime, zones: Any, scheduler: _Record
     return [] if status in ("OPTIMAL", "FEASIBLE") else [f"the hint is no schedule of the model: {status}"]
 
 
-@given(SEEDS)
+@given_in_parts()
 def test_the_first_stage_starts_from_a_schedule_of_its_model_whichever_start_it_takes(seed: int) -> None:
     for start in STARTS:
         scheduler = _Recording(start=start)
@@ -387,16 +385,15 @@ def test_a_priority_rule_places_the_task_with_the_earlier_late_finish_or_deadlin
 def _the_humans_week(*tasks: Any) -> tuple[Any, ...]:
     """`tasks`, all in one project, with the user and the agents 09:00 to 17:00 New York on weekdays, from Monday
     16 November 2026, 09:00 New York."""
-    from datetime import time, timezone
-    from zoneinfo import ZoneInfo
-    from cranepm.domain.model import Availability, Project, State, TimeRange
+    from datetime import timezone
+    from cranepm.domain.model import Availability, Project, State
     from property.networks import RESOURCES
     from registries import CATEGORIES, TASK_TYPES
-    weekdays = tuple((TimeRange(time(9), time(17)),) if d < 5 else () for d in range(7))
-    availability = tuple(Availability(r, "America/New_York", weekdays) for r in ("human", "agents"))
+    from state_builder import NY, WEEKDAYS, ZONES
+    availability = tuple(Availability(r, NY.key, WEEKDAYS) for r in ("human", "agents"))
     state = State((Project("pa000000", "PA", "Goal.", "research"),), tasks, RESOURCES, availability,
                   categories=CATEGORIES, task_types=TASK_TYPES)
-    return state, datetime(2026, 11, 16, 14, tzinfo=timezone.utc), {"America/New_York": ZoneInfo("America/New_York")}
+    return state, datetime(2026, 11, 16, 14, tzinfo=timezone.utc), ZONES
 
 
 def _the_humans(ident: str, hours: float, **kwargs: Any) -> Any:

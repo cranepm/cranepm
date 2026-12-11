@@ -9,8 +9,9 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from repository_files import BENCHMARKS
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks"))
+sys.path.insert(0, str(BENCHMARKS))
 
 from rcpsp_benchmark import (  # noqa: E402
     Reference, Result, gap, instance_key, main, reference_rows, references, report, sampled,

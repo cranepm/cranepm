@@ -1,11 +1,13 @@
 hnc9x8q1  Analysis  (group)
-Project : 0ga8bnxh  Fixture paper
-Status  : in_progress
-Hours   : 16
+Status     : in_progress
+Est. Hours : 16
+Project    : 0ga8bnxh  Fixture paper
 
 WHY
-Purpose: Turn the sources into the result the draft reports.
-Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
+Turn the sources into the result the draft reports.
+
+GOAL
+Show that the contract carries one small project's schedule and intent end to end.
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start       : Fri 2026-11-13 09:00 EST

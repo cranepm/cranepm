@@ -2,12 +2,14 @@
 `user.toml` (TOML), and the nodes of `nodes.jsonl` (cranepm/cli/nodes.py gives their form).
 
 Instants are TOML offset date-times in UTC (`2026-11-16T14:00:00Z`); local times are `"HH:MM"`
-strings. Every error names the node,
+strings, and a range may end at `"24:00"`, the day's end (`TimeRange.from_text`). Every error names the node,
 resource or field.
 
     [[resources]]
     id = "human"                      # also: name, kind ("renewable" | "budget"), unit, capacity
     attended_share = 0.5              # the human role only: 0.25, 0.5, 0.75 or 1
+    found_task_max_hours = 2          # the agents role only: the most hours a found task the lead starts may have
+    session_gap_hours = 2             # any resource: a longer gap between a task's records ends a work session
     [resources.availability]
     timezone = "America/New_York"
     holidays = "us-federal"         # or "none"
@@ -25,13 +27,16 @@ resource or field.
     [health]                        # cranepm health's settings
     at_risk_float_hours = 8         # an open task with less total float, in working hours, is at risk
 
+    [estimator]                     # cranepm estimate's settings
+    half_life_days = 28             # a done task's weight in the estimator's ratios halves every this many days
+
 Every node's id is eight characters of Crockford's base32 alphabet (`id_problem`); the node
 schema holds the form for the nodes, and `id_problem` for an id given on the command line.
 """
 
 import re
 from collections.abc import Callable, Mapping
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -48,13 +53,20 @@ from cranepm.domain.model import (
     TaskType,
     TimeRange,
 )
-from cranepm.export.terms import HUMAN_ROLE
+from cranepm.engine.estimator import HALF_LIFE_DAYS as DEFAULT_HALF_LIFE_DAYS
+from cranepm.export.terms import AGENTS_ROLE, HUMAN_ROLE
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-RESOURCE_KEYS = {"id", "name", "kind", "unit", "capacity", "availability", "attended_share"}
+FOUND_TASK_MAX_HOURS = "found_task_max_hours"  # the agents role's cap on a found task the lead starts on its own
+SESSION_GAP_HOURS = "session_gap_hours"  # a resource's gap threshold, which splits its tasks' records into sessions
+DEFAULT_SESSION_GAP_HOURS = 2.0  # the gap threshold of a resource that sets none
+RESOURCE_KEYS = {"id", "name", "kind", "unit", "capacity", "availability", "attended_share", FOUND_TASK_MAX_HOURS,
+                 SESSION_GAP_HOURS}
 AVAILABILITY_KEYS = {"timezone", "holidays", "weekly", "exceptions", "fixed_blocks"}
 CATEGORY_KEYS = {"name", "one_at_a_time", "weekly_target_hours"}
 HEALTH_KEYS = {"at_risk_float_hours"}
+HALF_LIFE_DAYS = "half_life_days"  # the estimator's half-life, in days
+ESTIMATOR_KEYS = {HALF_LIFE_DAYS}
 
 
 class InputError(ValueError):
@@ -93,16 +105,84 @@ def _attended_share(raw: Mapping[str, Any], rid: str) -> float:
     return float(value)
 
 
-def state_from_mapping(data: Mapping[str, Any], where: str = "nodes", home: Path | None = None) -> State:
+def _found_task_max_hours(raw: Mapping[str, Any], rid: str) -> float | None:
+    """The agents role's found-task cap in hours, None when absent; only the agents role carries one. The
+    scheduler reads none of it: `cranepm check-found` does (cranepm/cli/found.py)."""
+    if FOUND_TASK_MAX_HOURS not in raw:
+        return None
+    if rid != AGENTS_ROLE:
+        raise InputError(f"resource {rid}: {FOUND_TASK_MAX_HOURS} is a setting of the agents role ({AGENTS_ROLE!r}) only")
+    value = raw[FOUND_TASK_MAX_HOURS]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        raise InputError(f"resource {rid}: {FOUND_TASK_MAX_HOURS} must be a number of hours, 0 or more, got {value!r}")
+    return float(value)
+
+
+def _session_gap_hours(raw: Mapping[str, Any], rid: str) -> float:
+    """A resource's gap threshold in hours, DEFAULT_SESSION_GAP_HOURS when absent. The scheduler reads none of it:
+    a task's time on task does (cranepm/engine/time_on_task.py)."""
+    if SESSION_GAP_HOURS not in raw:
+        return DEFAULT_SESSION_GAP_HOURS
+    value = raw[SESSION_GAP_HOURS]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise InputError(f"resource {rid}: {SESSION_GAP_HOURS} must be a number of hours above 0, got {value!r}")
+    return float(value)
+
+
+def session_gap_hours(data: Mapping[str, Any], resource: str) -> float:
+    """The gap threshold of `resource` in the parsed `user.toml` `data`, in hours: a longer gap between two records
+    of a task it owns ends a work session. DEFAULT_SESSION_GAP_HOURS for a resource that sets none."""
+    for raw in _list(data, "resources"):
+        if isinstance(raw, Mapping) and raw.get("id") == resource:
+            return _session_gap_hours(raw, resource)
+    return DEFAULT_SESSION_GAP_HOURS
+
+
+def half_life_days(data: Mapping[str, Any]) -> float:
+    """The estimator's half-life in the parsed `user.toml` `data`, in days, the engine's default when unset: a done
+    task's weight in its ratios halves every this many days (cranepm/engine/estimator.py). The scheduler reads none
+    of it."""
+    raw = data.get("estimator", {})
+    _only(raw, ESTIMATOR_KEYS, "estimator")
+    value = raw.get(HALF_LIFE_DAYS, DEFAULT_HALF_LIFE_DAYS)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+        raise InputError(f"estimator: {HALF_LIFE_DAYS} must be a number of days above 0, got {value!r}")
+    return float(value)
+
+
+def found_task_max_hours(data: Mapping[str, Any]) -> float | None:
+    """The most hours a task a worker found may have for the lead to start it without the maintainer: the
+    agents role's `found_task_max_hours` in the parsed `user.toml` `data`; None when unset, so no found task
+    is within it."""
+    for raw in _list(data, "resources"):
+        if isinstance(raw, Mapping) and raw.get("id") == AGENTS_ROLE:
+            return _found_task_max_hours(raw, AGENTS_ROLE)
+    return None
+
+
+def agents_capacity(data: Mapping[str, Any]) -> int | None:
+    """The most workers a run keeps running at once: the agents role's `capacity` in the parsed `user.toml` `data`;
+    None when no agents resource is there. The guard reads it (cranepm/cli/guard.py `record_launch`)."""
+    for raw in _list(data, "resources"):
+        if isinstance(raw, Mapping) and raw.get("id") == AGENTS_ROLE:
+            return _integer(raw, "capacity", f"resource {AGENTS_ROLE}")
+    return None
+
+
+def state_from_mapping(data: Mapping[str, Any], where: str = "nodes", home: Path | None = None,
+                       read_governance: bool = True, governance: Mapping[Path, str] | None = None) -> State:
     """Build a `State` from parsed inputs: the registries and resources as `user.toml` holds them,
     and `nodes`, the nodes as `nodes.jsonl` holds them, one mapping each (cranepm/cli/nodes.py); a
-    relative governance pointer names a file in the data home `home`."""
+    relative governance pointer names a file in the data home `home`, no governance is read when
+    `read_governance` is false, and `governance` gives the text of the GOVERNANCE.md files it names by
+    their path (`domain_nodes`)."""
     from cranepm.cli.nodes import check_tree_of, domain_nodes, line_problems, named  # its module imports this one
 
-    _only(data, {"categories", "task_types", "resources", "health", "nodes"}, "input file")
+    _only(data, {"categories", "task_types", "resources", "health", "estimator", "nodes"}, "input file")
     health = data.get("health", {})
     _only(health, HEALTH_KEYS, "health")
     at_risk = _number(health, "at_risk_float_hours", "health", AT_RISK_FLOAT_HOURS)
+    half_life_days(data)
     categories = [_category(raw) for raw in _list(data, "categories")]
     task_types = []
     for raw in _list(data, "task_types"):
@@ -114,6 +194,8 @@ def state_from_mapping(data: Mapping[str, Any], where: str = "nodes", home: Path
         rid = _text(raw, "id", "resource")
         where_resource = f"resource {rid}"
         _only(raw, RESOURCE_KEYS, where_resource)
+        _found_task_max_hours(raw, rid)
+        _session_gap_hours(raw, rid)
         resources.append(_build(where_resource, lambda: Resource(
             rid, _text(raw, "name", where_resource), ResourceKind(_text(raw, "kind", where_resource)),
             _text(raw, "unit", where_resource), _integer(raw, "capacity", where_resource),
@@ -126,7 +208,7 @@ def state_from_mapping(data: Mapping[str, Any], where: str = "nodes", home: Path
     if broken:
         raise InputError("\n".join(broken))
     check_tree_of(records, where)
-    projects, groups, tasks = domain_nodes(records, where, home)
+    projects, groups, tasks = domain_nodes(records, where, home, read_governance, governance)
     return _build(where, lambda: State(projects=tuple(projects), tasks=tuple(tasks), groups=tuple(groups),
                                        resources=tuple(resources), availabilities=tuple(availabilities),
                                        categories=tuple(categories), task_types=tuple(task_types),
@@ -253,7 +335,7 @@ def _ranges(raw: Any, where: str) -> tuple[TimeRange, ...]:
         if not (isinstance(pair, list) and len(pair) == 2 and all(isinstance(p, str) for p in pair)):
             raise InputError(f"{where}: each range is a pair such as [\"09:00\", \"17:00\"]")
         try:
-            ranges.append(TimeRange(time.fromisoformat(pair[0]), time.fromisoformat(pair[1])))
+            ranges.append(TimeRange.from_text(pair[0], pair[1]))
         except (ValueError, DomainError) as error:
             raise InputError(f"{where}: {error}") from error
     return tuple(ranges)

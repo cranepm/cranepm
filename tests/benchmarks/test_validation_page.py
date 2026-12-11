@@ -6,8 +6,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from repository_files import BENCHMARKS
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks"))
+sys.path.insert(0, str(BENCHMARKS))
 
 from scale_benchmark import PROJECT_TREE  # noqa: E402
 from validation_page import SCALE, generated_sizes, latest, read_report  # noqa: E402

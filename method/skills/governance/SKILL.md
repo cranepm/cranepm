@@ -177,9 +177,19 @@ its slug, since tasks cite it, and each names what it serves, since the file hol
 statement left out retires its slug for good, so the person settles each retirement with the rest.
 
 `cranepm governance <folder> --revise --answers <file>` checks the revision as it checks a first
-draft, refuses a slug an earlier revision retired, and prints the draft with its trace: each
+draft, refuses a slug an earlier revision retired unless it comes back as the statement it was, and prints the draft with its trace: each
 statement new or changed, with what it serves, and each slug retired. On the person's "settled",
 `cranepm governance <folder> --revise --answers <file> --note-file <file> --settled` commits the file
 alone in the folder's repository, as the project's own record, its message the note and the trace.
 The note is the decision record onboarding's is, its reason each change the person settled.
 GOVERNANCE.md changes through this command alone, so every revision's commit carries its trace.
+
+An open task of the project that serves an objective the revision retires would leave the plan
+unable to load, so the printed draft names each such task, with what it serves, under "Open tasks
+of project". Put each to the person with the revised objectives, as a statement is put, and give
+their answers in the answers' `serves`, `{"<task id>": ["<objective>", ...]}`: the settled run is
+refused until each has one, and then commits the file and re-points those tasks in the data home.
+Done and cancelled tasks keep what they served. When a GOVERNANCE.md changed outside this command,
+by a hand edit, a revert or a pull, `cranepm governance <folder> --revise` with no answers names the
+open tasks serving objectives the file no longer holds, and answers holding `serves` alone re-point
+them, the file unchanged.

@@ -30,13 +30,12 @@ solve already running and then reads it, and so does the solve a brief starts. A
 date asks for that instant's solve and waits for it, as `find` and `health` do.
 """
 
+import argparse
 import dataclasses
 import fcntl
 import functools
-import hashlib
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -47,15 +46,12 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone, tzinfo
 from enum import Enum
 from pathlib import Path
-from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import cranepm
 from cranepm.domain.model import State
-from cranepm.engine.critical_path import check_network
 from cranepm.engine.errors import SolverError
 from cranepm.engine.schedule import Schedule
-from cranepm.store.sqlite import SqliteRepository
 
 CACHE_SCHEMA = """
 CREATE TABLE schedule_cache (
@@ -70,6 +66,17 @@ Key = tuple[str, str, str]  # the cache's key: CranePM's source digest, the day 
 PROVISIONAL = ("Schedule figures below are provisional: the plan as it stands has no solve yet today, so they show "
                "the solver's starting placement, not yet optimized. A solve is running now; a brief after it ends "
                "shows the solved figures.")
+
+
+def parse_instant(text: str) -> datetime:
+    """A data date given on the command line, a UTC instant such as `2026-11-16T14:00:00Z`."""
+    try:
+        value = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"not an ISO 8601 instant: {text!r}") from error
+    if value.tzinfo is None or value.utcoffset() != timedelta(0):
+        raise argparse.ArgumentTypeError(f"the data date must be in UTC, written with Z: {text!r}")
+    return value.astimezone(timezone.utc)
 
 
 def now_on_the_grid() -> datetime:
@@ -145,6 +152,7 @@ def solve_day(store: Path, zone: tzinfo) -> None:
     """The day's schedule of the state the store at `store` holds, solved into its cache unless the cache
     already holds it, and solved again while the store changed during the solve, so the cache ends holding
     the state the store holds when it ends."""
+    from cranepm.store.sqlite import SqliteRepository
     repository = SqliteRepository(store)
     while _read(cache_of(store), _key(state := repository.load_state(), None, zone)) is None:
         day_schedule(state, None, store, zone)
@@ -166,6 +174,7 @@ def solving(store: Path) -> Iterator[None]:
 
 def _key(state: State, data_date: datetime | None, zone: tzinfo) -> Key:
     """The cache's key: CranePM's source, the day in `zone` or the data date given, and the state."""
+    import hashlib
     when = data_date.isoformat() if data_date else f"day {today(zone).isoformat()}"
     return _source_digest(), when, hashlib.sha256(repr(state).encode()).hexdigest()
 
@@ -179,6 +188,7 @@ def _outcome(cached: Schedule | SolverError) -> Schedule:
 
 def _source_digest() -> str:
     """A digest of CranePM's own Python source: a change to the code that schedules solves again."""
+    import hashlib
     package = Path(cranepm.__file__).parent
     digest = hashlib.sha256()
     for path in sorted(package.rglob("*.py")):
@@ -190,6 +200,8 @@ def _read(cache: Path, key: Key) -> Schedule | SolverError | None:
     """The cached schedule or failed solve under `key`, or None: a missing file, one not in the cache's form,
     a row under another key and a body that does not fit its form are each a miss. The file is opened
     read-only, so reading it never writes or makes it."""
+    import sqlite3
+    from urllib.parse import quote
     try:
         # quote, not Path.as_uri, which imports urllib.request (cranepm/store/sqlite.py, `inputs_read`)
         connection = sqlite3.connect(f"file:{quote(str(cache.resolve()))}?mode=ro", uri=True)
@@ -214,6 +226,7 @@ def _write(cache: Path, key: Key, solved: Schedule | SolverError) -> None:
     """Replace the cache with `solved` under `key`: one row written to a new file in one transaction, then
     moved over the cache in one step, so two sessions solving at once never leave a torn file and a reader
     never sees part of a write."""
+    import sqlite3
     form, body = (SOLVER_ERROR_FORM, str(solved)) if isinstance(solved, SolverError) else (SCHEDULE_FORM, _encoded(solved))
     cache.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(dir=cache.parent, prefix=cache.name + ".")
@@ -319,6 +332,7 @@ def _instant(text: str) -> datetime:
 
 def checked(state: State) -> None:
     """The network's checks over `state`, with no task placed (`engine.critical_path.check_network`)."""
+    from cranepm.engine.critical_path import check_network
     check_network(state, _zones(state))
 
 

@@ -1,7 +1,7 @@
 # Governance of CranePM schedule
 
 ## Purpose
-- work-fits-real-limits. The user's work fits the resources that actually limit it, their attention, agent sessions and model usage, on one timeline that holds both their work and their life.
+- work-fits-real-limits. The user's work fits the resources that actually limit it, their attention, agent sessions, model usage and the machine it runs on, on one timeline that holds both their work and their life.
 
 ## Intent
 - schedule-from-real-availability. The schedule is built from when the user and the agents can actually work, with work and life on one calendar.

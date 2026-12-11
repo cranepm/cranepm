@@ -4,8 +4,7 @@ Two examples ship inside the package, each a data home, data/ (user.toml, nodes.
 GOVERNANCE.md), beside the GOVERNANCE.md of each of its other projects:
 
 - the showcase, cranepm/example/showcase/, what `cranepm example` writes: several projects running from a
-  one-task errand to a program of projects, which together use every input CranePM reads, with a saved
-  baseline in data/baselines/;
+  one-task errand to a program of projects, which together use every input CranePM reads;
 - the small example, cranepm/example/small/, what `cranepm example --small` writes: two projects, a paper
   (fx/) and a talk (tk/). It is the contract fixture's data home: loaded and exported at
   2026-11-16T14:00Z, it gives contract/fixtures/minimal.json exactly (`make fixture`), and the
@@ -21,6 +20,12 @@ saving time; a date moves by the same days. So the plan is current whatever day 
 it means to be late is due before ANCHOR, what it means to be on time is due weeks after it, and
 work in progress started before it. The holidays stay on their own dates.
 
+The showcase also carries a saved baseline, BASELINE_NAME, which `write_example` solves where it writes
+the plan, since the solver can place tasks differently on another machine: the plan as it stood the night
+before the week it is written, Sunday at 23:00 in its time zone, when the tasks of EARLIER_HOURS had those
+smaller estimates. So `cranepm health` lists those tasks among the slipped, and `cranepm example` takes one
+solve's time, which it says, SOLVING, before it starts the solve, so the command never looks hung.
+
 For a newcomer, `cranepm example` also sets the example up as places: the folder is the example's workspace,
 each project's place is the folder its GOVERNANCE.md sits in, and each place holds its marker, so
 the places check finds the plan and the disk agreeing, and the AGENTS.md `cranepm onboard` writes, so an
@@ -33,15 +38,20 @@ file, and otherwise prints the two lines and keeps the user's settings as they a
 import json
 import re
 import tomllib
-from datetime import date, datetime, timedelta, timezone
+from collections.abc import Callable, Mapping
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from cranepm.cli.datahome import DATA_KEY, SOURCE_ROOT, WORKSPACE_KEY, ZONE_KEY, machine_zone, settings_path
+from cranepm.cli import baselines
+from cranepm.cli.datahome import (DATA_KEY, SOURCE_ROOT, WORKSPACE_KEY, ZONE_KEY, machine_zone, read_data_home_with,
+                                  settings_path)
 from cranepm.cli.inputs import InputError, short
 from cranepm.cli.nodes import INSTANT_FORM, NODES_FILE, canonical_text
 from cranepm.cli.onboard import AGENT_INSTRUCTIONS, AGENTS_FILE
 from cranepm.cli.places import MARKER, marker_text
+from cranepm.cli.scheduling import scheduled
+from cranepm.engine.baseline import freeze
 from cranepm.export.terms import HUMAN_ROLE
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "example"
@@ -51,6 +61,11 @@ PLACEHOLDER = "@GOVERNANCE@"
 DATA_HOME = "data"
 ANCHOR = date(2026, 11, 16)  # the Monday the showcase's dates are written around
 DATED = re.compile(r"\b(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}:\d{2}Z)?")  # a date, or an instant in UTC
+BASELINE = "7z6dc1aq"  # the id of the showcase's saved baseline
+BASELINE_NAME = "first-plan"
+EARLIER_HOURS = {"54wnh1zq": 4, "80vbjc90": 8}  # Write tests for the calibration (now 6); Write the results and discussion (now 10)
+SAVED_AT = time(23, 0)  # on the Sunday before the week the showcase is written, in its time zone
+SOLVING = "solving the example's saved baseline on this machine; this takes about ten seconds..."
 
 
 def example_zone(example: Path) -> ZoneInfo:
@@ -81,11 +96,23 @@ def shifted(text: str, weeks: int, zone: ZoneInfo) -> str:
     return DATED.sub(moved, text)
 
 
-def write_example(folder: Path, small: bool = False, today: date | None = None) -> Path:
+def baseline_text(home: Path, saved_at: datetime, earlier_hours: Mapping[str, float] = EARLIER_HOURS) -> str:
+    """The showcase's saved baseline, as its file's text: the showcase written in `home`, its tasks of
+    `earlier_hours` given those hours, scheduled at `saved_at` and frozen under BASELINE and BASELINE_NAME.
+    Nothing in `home` is written."""
+    records = [json.loads(line) for line in (home / NODES_FILE).read_text().splitlines()]
+    earlier = [{**r, "hours": earlier_hours[r["id"]]} if r["id"] in earlier_hours else r for r in records]
+    schedule = scheduled(read_data_home_with(home, NODES_FILE, canonical_text(earlier)), saved_at)
+    return baselines.to_json(freeze(schedule, BASELINE, BASELINE_NAME, saved_at, None, False))
+
+
+def write_example(folder: Path, small: bool = False, today: date | None = None, baseline: bool = True,
+                  say: Callable[[str], None] = lambda line: None) -> Path:
     """Write the showcase, or with `small` the small example, into `folder`, its governance pointers
     naming `folder`; return its data home. The showcase's dates move to the week of `today`, by
-    default today in its time zone. A folder that holds anything already, or lies inside CranePM's source
-    tree, is refused."""
+    default today in its time zone, and its saved baseline is solved and written last, after `say`
+    is given SOLVING; with `baseline` false it is left out, for a caller that reads no baseline. A folder
+    that holds anything already, or lies inside CranePM's source tree, is refused."""
     folder = folder.expanduser().resolve()
     if folder == SOURCE_ROOT or SOURCE_ROOT in folder.parents:
         raise InputError(f"{short(folder)} is inside CranePM's source tree {short(SOURCE_ROOT)}; write the example outside it")
@@ -98,7 +125,14 @@ def write_example(folder: Path, small: bool = False, today: date | None = None) 
         target.parent.mkdir(parents=True, exist_ok=True)
         text = path.read_text() if zone is None else shifted(path.read_text(), weeks, zone)
         target.write_text(text.replace(PLACEHOLDER, str(folder)))  # after the shift, so the folder's name never moves
-    return folder / DATA_HOME
+    home = folder / DATA_HOME
+    if zone is not None and baseline:
+        night = datetime.combine(ANCHOR + timedelta(weeks=weeks, days=-1), SAVED_AT, zone).astimezone(timezone.utc)
+        saved = home / baselines.FOLDER / f"{BASELINE}.json"
+        saved.parent.mkdir()
+        say(SOLVING)
+        saved.write_text(baseline_text(home, night))
+    return home
 
 
 def set_up_places(folder: Path) -> None:
@@ -124,9 +158,9 @@ def settings_lines(folder: Path) -> str:
 
 
 def example(folder: Path, small: bool = False) -> str:
-    """`cranepm example [--small] <folder>`: write the example, and the settings when the user has none;
-    return what to tell the user."""
-    home = write_example(folder, small)
+    """`cranepm example [--small] <folder>`: write the example, and the settings when the user has none,
+    saying at once when it starts the showcase's solve; return what to tell the user."""
+    home = write_example(folder, small, say=lambda line: print(line, flush=True))
     set_up_places(home.parent)
     lines = settings_lines(folder)
     path = settings_path()

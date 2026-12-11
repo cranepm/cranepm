@@ -5,22 +5,20 @@ Each runs on the repository and on a temporary copy carrying a planted error.
 """
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+from scratch_copy import repository_copy
+from session_machine import REPO_ROOT
+
 BIN = Path(sys.executable).parent
 
 
 def copy_project(tmp_path: Path) -> Path:
-    dest = tmp_path / "project"
-    shutil.copytree(ROOT / "src", dest / "src")
-    shutil.copy(ROOT / "pyproject.toml", dest / "pyproject.toml")
-    return dest
+    return repository_copy(tmp_path / "project", ["src", "pyproject.toml"])
 
 
 def run(tool: str, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -29,7 +27,7 @@ def run(tool: str, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_import_contracts_kept() -> None:
-    result = run("lint-imports", ROOT)
+    result = run("lint-imports", REPO_ROOT)
     assert result.returncode == 0, result.stdout
 
 
@@ -67,7 +65,7 @@ def test_cli_may_import_export(tmp_path: Path) -> None:
 
 
 def test_strict_typing_on_domain_and_engine() -> None:
-    result = run("mypy", ROOT)
+    result = run("mypy", REPO_ROOT)
     assert result.returncode == 0, result.stdout
 
 

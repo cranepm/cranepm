@@ -217,7 +217,7 @@ export default function DashboardShell() {
           {projects
             .filter(p => filterState.categories[p.category] !== false)
             .filter(p => selectedProjectIds.length === 0 || selectedProjectIds.includes(p.id))
-            .filter(p => matchesAnyText([p.name, p.goal], searchQuery, searchOptions))
+            .filter(p => matchesAnyText([p.name, p.goal ?? ''], searchQuery, searchOptions))
             .map((project) => (
             <ProjectCard
               key={project.id}

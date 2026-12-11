@@ -1,0 +1,21 @@
+PROJECT ta3jcmwy · Fixture talk · service
+part of: xbsm4k8p
+places: none
+governance: @GOVERNANCE@/tk/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
+state: 0% · 0 done · 4 open · 0 cancelled · finish Thu 2026-11-19
+goal: Present the paper's result at the group meeting, so the contract carries a dependency between projects.
+
+PART OF
+- xbsm4k8p · Fixture work · research
+  part of: (top level)
+  places: none
+  governance: @GOVERNANCE@/data/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
+
+IN PROGRESS · 0
+
+READY · 0
+
+WAITS ON ALEX · 1
+- wv0fmx0q  Draft talk outline  [not_started]  finish 2026-11-16  serves talk-given
+
+cranepm brief ta3jcmwy lists its 4 open tasks; cranepm brief <id> briefs one

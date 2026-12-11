@@ -31,9 +31,7 @@ Conventions, as `contract/fixtures/README.md` states them:
   group's status is derived from the tasks beneath it: cancelled when it has tasks and every one is
   cancelled; done when every task is done or cancelled and at least one is done; in progress when
   any task has started or is done; otherwise not started, as a group with no task beneath it is.
-- A task is ready when its status is not started, every predecessor (passing through cancelled
-  ones) is done, and its start-no-earlier-than date is at or before the data date; a group is
-  ready when its derived status is not started.
+- Ready is the spec's rule, its one home (docs/SPEC.md section 5, Ready); `_Run._ready` holds it.
 - The passes run on any placement of the open tasks, the forward pass's own or a solver's
   (`dated`). A placement may add resource links: when a task waited for a resource another
   task held, the earlier task counts as its predecessor, at lag zero, and the backward pass
@@ -123,6 +121,32 @@ def check_network(state: State, zones: Mapping[str, tzinfo], attended_with: str 
     _Run(state, instant_of(0), zones, attended_with)  # pragma: no mutate (equivalent: the data date decides nothing a run checks before placing)
 
 
+def resource_slots(state: State, zones: Mapping[str, tzinfo]) -> dict[str, WorkingSlots]:
+    """The working slots of each resource with an availability, by its id; `zones` maps each availability's zone
+    name to its tzinfo, and a zone not given raises `SchedulingInputError`."""
+    result: dict[str, WorkingSlots] = {}
+    for a in state.availabilities:
+        if a.timezone not in zones:
+            raise SchedulingInputError(f"no zone given for {a.timezone!r} (availability of {a.resource_id})")
+        result[a.resource_id] = ResourceSlots(a, zones[a.timezone])
+    return result
+
+
+def task_slots(task: Task, slots: Mapping[str, WorkingSlots], attended_with: str) -> WorkingSlots:
+    """The slots `task` can work in, of the resources' `slots`: its owner's, and for attended work those
+    `attended_with`, the human, can work in too; an owner, or for attended work the human, with no slots raises
+    `SchedulingInputError`."""
+    owner = slots.get(task.owner)
+    if owner is None:
+        raise SchedulingInputError(f"{task.id}: owner {task.owner!r} has no availability")
+    if not task.attended or task.owner == attended_with:
+        return owner
+    companion = slots.get(attended_with)
+    if companion is None:
+        raise SchedulingInputError(f"{task.id}: attended work needs the availability of {attended_with!r}")
+    return IntersectionSlots([owner, companion])
+
+
 class _Run:
     def __init__(self, state: State, data_date: datetime, zones: Mapping[str, tzinfo], attended_with: str) -> None:
         self.state = state
@@ -136,7 +160,7 @@ class _Run:
             if parent in self.children:
                 self.children[parent].append(ident)
         self.task_ids = sorted(self.by_id, key=natural_key)  # pragma: no mutate (equivalent: every use of `task_ids` is order-free or re-sorted)
-        self.resource_slots = self._resource_slots(zones)
+        self.resource_slots = resource_slots(state, zones)
         self.attended_with = attended_with
         self.human_zone = human_zone(state, zones, attended_with)
         self.edges = self._edges()
@@ -154,24 +178,8 @@ class _Run:
 
     # ----- structure -----
 
-    def _resource_slots(self, zones: Mapping[str, tzinfo]) -> dict[str, WorkingSlots]:
-        result: dict[str, WorkingSlots] = {}
-        for a in self.state.availabilities:
-            if a.timezone not in zones:
-                raise SchedulingInputError(f"no zone given for {a.timezone!r} (availability of {a.resource_id})")
-            result[a.resource_id] = ResourceSlots(a, zones[a.timezone])
-        return result
-
     def _slots_for(self, task: Task) -> WorkingSlots:
-        owner = self.resource_slots.get(task.owner)
-        if owner is None:
-            raise SchedulingInputError(f"{task.id}: owner {task.owner!r} has no availability")
-        if not task.attended or task.owner == self.attended_with:
-            return owner
-        companion = self.resource_slots.get(self.attended_with)
-        if companion is None:
-            raise SchedulingInputError(f"{task.id}: attended work needs the availability of {self.attended_with!r}")
-        return IntersectionSlots([owner, companion])
+        return task_slots(task, self.resource_slots, self.attended_with)
 
     def tasks_under(self, ident: str) -> list[str]:
         """The tasks beneath a group, or the task itself."""

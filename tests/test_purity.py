@@ -6,8 +6,8 @@ catches clock reads through modules it cannot forbid, such as datetime.
 
 import ast
 from pathlib import Path
+from repository_files import PACKAGE_FOLDER
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "cranepm"
 CLOCK_CALLS = {("datetime", "now"), ("datetime", "utcnow"), ("datetime", "today"), ("date", "today"), ("time", "time")}
 
 
@@ -25,7 +25,7 @@ def clock_calls(root: Path) -> list[str]:
 
 
 def test_engine_and_domain_read_no_clock() -> None:
-    assert clock_calls(SRC / "engine") + clock_calls(SRC / "domain") == []
+    assert clock_calls(PACKAGE_FOLDER / "engine") + clock_calls(PACKAGE_FOLDER / "domain") == []
 
 
 def test_scan_catches_a_planted_clock_read(tmp_path: Path) -> None:

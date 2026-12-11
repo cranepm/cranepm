@@ -1,0 +1,17 @@
+PROJECT xbsm4k8p · Fixture work · research
+part of: (top level)
+places: none
+governance: @GOVERNANCE@/data/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
+state: 19% · 1 done · 11 open · 1 cancelled · finish Thu 2026-11-19
+goal: Show that one why, the root's, stands above all the fixture's work.
+
+IN PROGRESS · 1
+- j8x8j1cf  Run analysis  [in_progress]  finish 2026-11-16  serves contract-carries
+
+READY · 1
+- qm4gpp99  Order poster tube  [not_started]  finish 2026-11-16  serves contract-carries
+
+WAITS ON ALEX · 1
+- wv0fmx0q  Draft talk outline  [not_started]  finish 2026-11-16  serves talk-given
+
+cranepm brief xbsm4k8p lists its 11 open tasks; cranepm brief <id> briefs one

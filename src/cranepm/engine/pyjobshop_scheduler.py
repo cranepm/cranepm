@@ -47,7 +47,11 @@ from cranepm.engine.translation import Start, Translation, values
 class SolverParameters:
     """CP-SAT's parameters for every stage. `work_limit` is `max_deterministic_time`, in CP-SAT's
     deterministic seconds, which count work done and not the clock, so a run repeats exactly. Forty
-    equal quarter-hour tasks spend over two of them in presolve's symmetry work before any search.
+    equal quarter-hour tasks spend over two of them in presolve's probing and clique work before any
+    search; presolve's symmetry work takes a hundredth of one. `presolve_iterations` is how many times
+    presolve runs its rules over the model, probing among them: two, where CP-SAT's default is three. On the
+    plans measured a third pass bettered no stage's value, and its fixpoint loop, which counts almost no
+    deterministic time, took much of a large plan's wall time.
     `workers` above one take turns under interleaved search, which repeats exactly. CP-SAT hands Ctrl-C to
     the program: catching it itself, it set the process's SIGINT back to the system default once a solve
     ended, so a later Ctrl-C killed the program with no word, where Python raises KeyboardInterrupt."""
@@ -55,12 +59,14 @@ class SolverParameters:
     work_limit: float = 10.0
     random_seed: int = 0
     workers: int = 1
+    presolve_iterations: int = 2
 
     def apply(self, solver: CpSolver) -> None:
         solver.parameters.num_workers = self.workers
         solver.parameters.interleave_search = self.workers > 1
         solver.parameters.random_seed = self.random_seed
         solver.parameters.max_deterministic_time = self.work_limit
+        solver.parameters.max_presolve_iterations = self.presolve_iterations
         solver.parameters.catch_sigint_signal = False
 
 

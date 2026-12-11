@@ -1,19 +1,29 @@
 z4h6m1d6  Rehearse talk
-Project   : ta3jcmwy  Fixture talk
-Status    : not_started
-Owner     : human
-Type      : talks
-Hours     : 3
-Remaining : none
-To start  : cranepm status z4h6m1d6 in_progress
+Status     : not_started
+Owner      : human
+Est. Hours : 3
+Project    : ta3jcmwy  Fixture talk
+Serves     : talk-given
+Type       : talks
+Remaining  : none
+To start   : cranepm status z4h6m1d6 in_progress
 
 WHY
-Purpose: Fit the talk to its slot.
-Goal (ta3jcmwy): Present the paper's result at the group meeting, so the contract carries a dependency between projects.
-Serves: talk-given. The talk is given at the group meeting
+Fit the talk to its slot.
 
 DONE WHEN
-One timed run under 20 minutes.
+- One timed run under 20 minutes.
+
+GOAL
+Present the paper's result at the group meeting, so the contract carries a dependency between projects.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/tk/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit z4h6m1d6, when the task itself is wrong
+Report     : cranepm report z4h6m1d6, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : Thu 2026-11-19 13:00 EST
@@ -30,6 +40,14 @@ WAITS ON
 - vzqq7f7r  Make slides  [not_started]  finish Thu 2026-11-19 13:00 EST  lag 0 h
   Purpose: Show the draft's result to the group.
   Done when: Slides build from the repository.
+
+OPEN QUESTIONS, waiting on Alex
+- kvksfbxw  Review analysis  [not_started]
+  Purpose: Check the agent's figures before they enter the draft.
+- s45tvwmk  Write draft  [not_started]
+  Purpose: State the result for co-authors and for the talk.
+- wv0fmx0q  Draft talk outline  [not_started]
+  Purpose: Decide what the talk claims before slides exist.
 
 WAITED ON BY
 - yqkddq13  Talk at group meeting  [not_started]  start Thu 2026-11-19 16:00 EST  lag 0 h

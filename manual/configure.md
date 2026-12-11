@@ -32,6 +32,8 @@ UTC, such as `2026-11-16T14:00:00Z`.
 
 ### Resources and availability
 
+Enter working hours, holidays, exceptions and recurring commitments in the configuration below. External calendars are entered through these availability inputs; automatic calendar import is not available in this release.
+
 Two resources are roles that do work: `human`, you, and `agents`, your AI agents. Every task is
 owned by one of them.
 
@@ -57,7 +59,9 @@ id = "agents"
 name = "Agents"
 kind = "renewable"
 unit = "hours"
-capacity = 3                       # how many agent tasks run at once
+capacity = 3                       # example; init defaults to 5
+found_task_max_hours = 2           # the agents only: the most hours of a found task the lead starts without you
+session_gap_hours = 1              # a longer gap between a task's commits ends a work session
 
 [resources.availability]
 timezone = "Europe/Berlin"
@@ -65,7 +69,8 @@ holidays = "none"
 weekly = { mon = [["07:00", "23:00"]], tue = [["07:00", "23:00"]] }
 ```
 
-- `weekly` gives each day's working ranges; a day left out has no hours.
+- `weekly` gives each day's working ranges; a day left out has no hours. A range may end at `"24:00"`,
+  the day's end, so `[["00:00", "24:00"]]` is the whole day; it cannot start there.
 - `exceptions` change one date's ranges; an empty list makes it a day off.
 - `fixed_blocks` take time out of a role's availability, such as meetings or travel; `rrule` repeats
   a block, in the iCalendar recurrence form.
@@ -75,8 +80,19 @@ A task owned by the agents can be attended: it needs you while it runs, so it is
 where you are available too, and it takes `attended_share` of your capacity. Mark such a task with
 `attended=true`.
 
+A task a worker finds along the way and files is started by the lead without you only when its hours
+are within `found_task_max_hours`, among the other checks
+[Sessions start from the project](onboard.md#sessions-start-from-the-project) names; with none set, every found
+task waits for you.
+
+A task's brief shows its time on task once a commit names it: its effort, the work sessions its commits
+show, kept apart from the wall-clock time it took and the working time of its calendar inside that span. A gap between two
+commits longer than its owner's `session_gap_hours`, 2 hours when unset, ends one session. A task `cranepm merge` landed
+shows its landing apart, the time from its last work commit to the merge, which is the machine's, running the check
+before it lands; its effort omits the landing.
+
 A resource of `kind = "budget"` is a fixed quantity, such as money or compute, in its `unit`; tasks
-state what they use of it with `usage`, and `cranepm health` reports any overrun.
+state what they use of it with `usage`, and `cranepm health` reports any overrun. Budget usage is tracked, not a constraint in the scheduler.
 
 ### Categories and task types
 
@@ -108,4 +124,11 @@ hours you have left free.
 ```toml
 [health]
 at_risk_float_hours = 8            # an open task with less total float, in working hours, is at risk
+```
+
+### Estimator
+
+```toml
+[estimator]
+half_life_days = 28                # a done task counts half as much in `cranepm estimate` every this many days
 ```

@@ -44,21 +44,24 @@ Read the root `CLAUDE.md` (or `AGENTS.md`) and the files it imports, then fill e
 | Record | the decision log or record the repository names: where a trace finds what an earlier decision settled and the home of its content, which is the ground; and where this trace is written | `git log` read for earlier decisions; this trace goes in the commit message of the commit that makes the change |
 
 The repository's own layer governs its work over the plugin's. When a `GOVERNANCE.md` lacks a
-Purpose, an Intent or an Objectives statement, trace against what it states and name the gap in
-the report.
+Purpose, an Intent or an Objectives statement, trace against what it states and name what it
+lacks in the report.
 
 ## 3. Run the method
 
 Run each step of the method from section 2 in order on the choice. Where the method ends a
-trace early (a choice that serves no objective, a choice with no grounds, a choice the method
-puts to the human as a question), the trace ends there and section 4 reports that outcome.
+trace early (a choice that serves no level of the governance or shows a governance gap, a choice
+with no grounds, a choice the method puts to the human as a question), the trace ends there and
+section 4 reports that outcome.
 
 Keep for the record, step by step: the governance statement the choice serves, quoted; the
 principles that govern it; its grounds, each with the command or file that shows it; the
 expected answer written before the evidence, what the evidence showed, and each search's
 positive control; the alternatives weighed, the existing home first.
 
-A choice of human-holds-the-why's kinds reaches the human in the form the method's step 7 gives it. A
+Who decides is asked as the method's step 7 asks it: whether the choice expresses what the work
+means, or cannot be undone, or only has to conform, where a principle's guard can check it, before
+any kind is named. A choice of the human's reaches the human in the form step 7 gives it. A
 question goes through `AskUserQuestion`, carrying the alternatives and a recommendation in
 plain words. A choice taken for review is named in the report's "Who decides".
 
@@ -97,22 +100,74 @@ alternative with what it fits and strains, and the reason for the choice. It goe
   of a CranePM project the subject names the task, `<type>(<id>): <summary>`, and the commit-msg
   hook checks it with `cranepm check-commit`.
 
-Two lines of the record take an exact form, since review and the hooks find them by it, never by
-prose that says the same:
+In a place of a CranePM project the record takes one form, in a commit's message and in the note a
+data home writer (`cranepm add`, `cranepm edit`, `cranepm status`) is given alike, since the
+commit-msg hook and the writers check it and `cranepm report` reads it; one traced decision per
+commit, so every key concerns that decision:
 
-- Each choice taken for the human's review gets a line of its own in the commit body,
-  `Marked-for-review: <kind> | <choice>`: its kind one of human-holds-the-why's (what the work means or
-  how it speaks, its scope, the status of a claim, a user-facing name or format, what its results
-  say), and the choice in a few words. A search of the log for
-  `Marked-for-review:` then finds every one.
-- In a place of a CranePM project, the commit that meets the task's done-when ends its body with the
-  trailer `Task-Status: done`, so the post-commit hook closes the task; a commit that only records
-  a decision about the task ends with `Task-Status: unchanged`, and the task keeps its status.
+```
+<the prose: what was chosen and why, in plain words>
+
+Objectives:
+- <slug> : <how it bears on this choice>
+Principles:
+- <slug> : <how it bears on this choice>
+Grounds: <each ground, with the command or file that shows it>
+Expected: <the answer written before the evidence>
+Alternatives: <each alternative, with what it follows and strains>
+
+Serves         : workspace:<path>@<blob> | <slug>
+Decision       : <take|review> | <kind> | <the choice>
+Task-Status    : done
+Co-Authored-By : <name> <email>
+```
+
+- Each line of Objectives and Principles relates its slug to this choice, never restating the
+  statement; a section runs to the next label or blank line.
+- The trailers are the message's last paragraph, one block, so git's own trailer parser reads
+  them, the keys padded so their colons align. Each key is one of the closed set below, and its
+  free text holds no ` | `:
+  - `Serves : workspace:<path>@<blob> | <slug>`: the statement served in the task's own project,
+    by its `GOVERNANCE.md`'s path in the workspace, the file's blob as committed
+    (`git rev-parse HEAD:GOVERNANCE.md` in its repository) and the slug, one of the Objectives.
+  - `Settled-by : workspace:<path>@<blob> | <slug>`, in the same form, only when the trace climbed
+    to a project above.
+  - `Decision : <take|review> | <kind> | <the choice>`: the kind `agent` for a choice the agent
+    decides, else the token of one of human-holds-the-why's kinds, written beside it in the working
+    principles, or of a kind the place's principles brief names; `review` for a choice taken for
+    the human's review, which carries every section and its Serves, and is never of the kind `agent`.
+  - `Revises : <commit> | <the choice>` for each earlier decision this one replaces, such as the
+    human's revision of a choice taken for review.
+  - `Confirms : <commit> | <the choice>` for an independent re-trace that reached the same outcome,
+    which carries every section and its Serves, the trace it made.
+  - `Accepts : <commit> | <the choice>` for the human keeping a choice taken for review, only in a
+    commit whose prose quotes the human's answer, a line starting `> `.
+  - `Task-Status : done` in the commit that meets the task's done-when, so the hooks close the task
+    once that commit is on the place's main branch, as the merge that brings a worker's branch onto
+    main does; `Task-Status : unchanged` in a commit that only records a decision about the task,
+    which keeps its status.
+  - `Co-Authored-By`, `Claude-Session` and `Signed-off-by`: the attribution and the sign-off.
+- The hook and the writers refuse a key outside the set, a malformed value, a Serves slug not
+  among the Objectives, a slug absent from the file its line names, a principle in neither the
+  working principles nor the place's principles brief, a blob that is not the file as committed,
+  a named file with uncommitted changes, a Settled-by with no Serves, a Revises, Confirms or
+  Accepts naming no commit on the repository's main branch, and a `review` lacking any section
+  or its Serves, or of the kind `agent`, a `Confirms` lacking any of them, and a task added marked
+  `review | scope`, since a task serving an existing objective is the agent's to add; they note a file not on this machine. A message is checked for these when it
+  holds a Decision, a Confirms, a Serves or a Settled-by, or, after the cutover, an Objectives or Principles
+  section, so what it names is checked with or without a Decision; a message holding none of them is
+  checked for none of these, so an untraced small choice costs nothing.
+- A repository records in its place's marker its cutover, the first commit in this form; on a
+  commit at or after it, an older line (`Marked-for-review:`, or a trailer outside the last
+  paragraph) is refused, and `cranepm report` reads the commits before it in the older form.
 
 A trace that ends outside the work or as an open question changes no file, so it has no commit.
 A choice put to the human as a question is recorded after the human answers, with the answer
 traced from the governance down as the method states. A choice taken for review is recorded
-when it is taken, and a revision at review is recorded as an answer.
+when it is taken and stands as taken; a revision at review is recorded as an answer, in a commit
+of its own whose `Revises` trailer names the commit it replaces, and the human's keeping it, in a
+commit whose `Accepts` trailer names the commit that took it. A record that changes no node of the
+plan, such as an `Accepts` of a choice in the data home, goes in with `cranepm status <id> unchanged`.
 
 ## 6. What the trace teaches
 
@@ -120,5 +175,5 @@ A principle the trace applies is recorded in section 5's record, and the princip
 stays as it stands. Where the trace shows a principle is wrong or incomplete, the outcome is
 "yours to decide": the report names the principle, the decision that showed the need, and
 proposed wording, and the brief section 2 found changes only after the human decides, as the
-method's step 3 states. A gap in the governance goes to the human, who holds the
-governance.
+method's step 3 states. A governance gap, as the method's step 2 defines it, goes to the human
+with its proof and proposed wording, and the governance changes only after the human decides.

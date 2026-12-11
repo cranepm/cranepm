@@ -8,26 +8,17 @@ the export naming its tasks.
 
 import json
 import subprocess
-import sys
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
 from jsonschema import Draft202012Validator
 
-from datahome_builder import update_node, write_data_home
-from scratch_governance import fixture_home, scratch_governance
+from datahome_builder import FIXTURE_DATA, FIXTURE_FILE, FIXTURE_HOME, project_record, task_record, update_node, write_data_home
+from scratch_governance import scratch_governance
 from cranepm import TECHNICAL_NAME
-
-ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = ROOT / "contract" / "fixtures" / "minimal.json"
-FIXTURE_HOME = fixture_home()
-SCHEMA = json.loads((ROOT / "contract" / "dashboard-data.schema.json").read_text())
-
-
-def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)],
-                          capture_output=True, text=True, cwd=ROOT)
+from conftest import cli
+from repository_files import DASHBOARD_SCHEMA
 
 
 def load_and_export(tmp_path: Path, home: Path, *extra: str) -> subprocess.CompletedProcess[str]:
@@ -46,8 +37,8 @@ def test_c1_the_cli_reproduces_the_contract_fixture(tmp_path: Path) -> None:
     result = load_and_export(tmp_path, FIXTURE_HOME, "--data-date", "2026-11-16T14:00:00Z")
     assert result.returncode == 0, result.stderr
     written = (tmp_path / "dashboard-data.json").read_text()
-    assert json.loads(written) == json.loads(FIXTURE.read_text())
-    assert written == FIXTURE.read_text()
+    assert json.loads(written) == FIXTURE_DATA
+    assert written == FIXTURE_FILE.read_text()
 
 
 def test_c1_plant_a_changed_lag_gives_a_different_file_naming_fx_4(tmp_path: Path) -> None:
@@ -59,7 +50,7 @@ def test_c1_plant_a_changed_lag_gives_a_different_file_naming_fx_4(tmp_path: Pat
     result = load_and_export(tmp_path, home, "--data-date", "2026-11-16T14:00:00Z")
     assert result.returncode == 0, result.stderr
     written = json.loads((tmp_path / "dashboard-data.json").read_text())
-    changed = changed_tasks(json.loads(FIXTURE.read_text()), written)
+    changed = changed_tasks(FIXTURE_DATA, written)
     assert "kvksfbxw" in changed, changed
 
 
@@ -80,13 +71,10 @@ capacity = 1
 timezone = "America/New_York"
 weekly = { mon = [["09:00", "17:00"]], tue = [["09:00", "17:00"]] }
 """
-CYCLE_TASK = {"kind": "task", "parent": "cy000000", "serves": ["it-holds"], "purpose": "P", "acceptance_criteria": "C", "type": "code",
-              "owner": "human", "hours": 1, "status": "not_started"}
 CYCLE_NODES = [
-    {"id": "cy000000", "kind": "project", "title": "Cycle",
-     "governance": scratch_governance("cy", [("why", "Show the cycle error.")]), "category": "research"},
-    {"id": "cy000001", **CYCLE_TASK, "title": "One", "dependencies": [{"predecessor": "cy000002"}]},
-    {"id": "cy000002", **CYCLE_TASK, "title": "Two", "dependencies": [{"predecessor": "cy000001"}]},
+    project_record("cy000000", "Cycle", governance=scratch_governance("cy", [("why", "Show the cycle error.")])),
+    task_record("cy000001", "cy000000", "it-holds", title="One", hours=1, dependencies=[{"predecessor": "cy000002"}]),
+    task_record("cy000002", "cy000000", "it-holds", title="Two", hours=1, dependencies=[{"predecessor": "cy000001"}]),
 ]
 
 
@@ -109,7 +97,7 @@ def test_without_a_data_date_the_clock_gives_one_on_the_grid(tmp_path: Path) -> 
     result = load_and_export(tmp_path, FIXTURE_HOME)
     assert result.returncode == 0, result.stderr
     written = json.loads((tmp_path / "dashboard-data.json").read_text())
-    assert list(Draft202012Validator(SCHEMA).iter_errors(written)) == []
+    assert list(Draft202012Validator(DASHBOARD_SCHEMA).iter_errors(written)) == []
     minute, second = written["dataDate"][14:16], written["dataDate"][17:19]
     assert int(minute) % 15 == 0 and second == "00"
 

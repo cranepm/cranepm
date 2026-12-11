@@ -2,8 +2,8 @@
 
 It writes the two records of the link together, each only when it differs from what
 onboarding wants:
-- the marker `.cranepm` in the folder, naming the project (cranepm/cli/places.py); a marker under its
-  old name, `.cpm`, is moved to it;
+- the marker `.cranepm` in the folder, naming the project, with every other key it holds kept, so a marker
+  already naming the project is left as it is (cranepm/cli/places.py `marked`);
 - the folder's path relative to the workspace, added to the places of the project's node in the data
   home's nodes.jsonl, committed there alone, as every writer of one node commits its change
   (`commit_node`, cranepm/cli/datahome.py), before any other change is made, so a refused commit
@@ -21,16 +21,23 @@ records alone (`is_data_home`):
   `cranepm check-commit`, so the rules stay in CranePM (cranepm/cli/commits.py), by CranePM's own interpreter
   whatever PATH holds (HOOK_COMMAND, cranepm/cli/hook.py);
 - beside it the post-commit hook, which runs `cranepm status --commit HEAD`, so each commit's effect on
-  its task reaches the data home through the status command (cranepm/cli/status.py);
+  its task reaches the data home through the status command (cranepm/cli/status.py), and the post-merge
+  hook, which runs `cranepm status --commit ORIG_HEAD..HEAD`, so the close a merge brings onto the main
+  branch reaches it too, since git runs no post-commit hook for a fast-forward or a merge's own commit;
 - the commit template under the repository's git directory, and `git config commit.template`;
 - in the repository's agent instructions (CLAUDE.md when present, else AGENTS.md, the file Claude Code
   reads when no CLAUDE.md is present): the import of the folder's GOVERNANCE.md (GOVERNANCE_IMPORT),
   when the folder is the repository's top and its GOVERNANCE.md states the project's why, so every
-  session and subagent there loads the governance whole; and the agent line, which replaces an earlier
-  form of the line where one stands (EARLIER_AGENT_LINES). An import standing outside a fenced block,
-  as `@./GOVERNANCE.md` too, is kept as it is (`imports_governance`).
-- the commit of the place's own record of the onboarding (`commit_place`), after the data home's lock is
-  released, since the post-commit hook it runs takes that lock: the marker, the agent instructions'
+  session and subagent there loads the governance whole; and the agent line, the work steps in one
+  sentence (AGENT_LINE, cranepm/cli/work_steps.py), which replaces an earlier
+  form of the line where one stands (EARLIER_AGENT_LINES). The instructions are that file and each file
+  of the repository it imports, as Claude Code reads them (`instruction_files`), so a line any of them
+  holds is held, an earlier form is rewritten in the file that holds it, and a line none holds is added
+  to the file itself. An import standing outside a fenced block and a code span, on a line of its own or
+  within prose, as `@./GOVERNANCE.md` too, is kept as it is (`imports`).
+- the commit of the place's own record of the onboarding (`commit_place`), under the data home's lock with
+  the data home's commit, so no other writer falls between them; the post-commit hook it runs takes no lock
+  for it, since it names a project (cranepm/cli/main.py `status_command`): the marker, the agent instructions'
   lines and the folder's GOVERNANCE.md the project is brought in with, the marker and the lines each as
   the last commit's file with onboarding's change made, committed alone (`commit_alone`,
   cranepm/cli/datahome.py), so a change the repository holds uncommitted stays uncommitted. Its subject
@@ -49,6 +56,7 @@ to one project. Every change is checked before any is made: nodes.jsonl, once ch
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -57,11 +65,12 @@ from cranepm import TECHNICAL_NAME
 from cranepm.cli.commits import RECORD_TYPE, commit_template
 from cranepm.cli.datahome import WORKSPACE_KEY, checked_nodes, commit_alone, commit_node, data_home_env
 from cranepm.cli.edit import changed_fields
-from cranepm.cli.governance import governance_path, read_governance_file
+from cranepm.cli.governance import governance_path, pointer_text, read_governance_file
 from cranepm.cli.hook import HOOK_COMMAND
 from cranepm.cli.inputs import InputError, short
 from cranepm.cli.nodes import NODES_FILE, named, read_records
-from cranepm.cli.places import GOVERNANCE_FILE, MARKER, OLD_MARKER, marker_text, read_marker
+from cranepm.cli.places import GOVERNANCE_FILE, MARKER, PROJECT_KEY, marked, read_marker
+from cranepm.cli.work_steps import AGENT_LINE
 
 HOOK_MARKER = f"# installed by {TECHNICAL_NAME} onboard"
 # The markers of the hooks onboard wrote under an earlier name: a hook carrying one is its own, rewritten.
@@ -74,11 +83,13 @@ POST_HOOK = f"""#!/bin/sh
 {HOOK_MARKER}: records the commit's effect on its task in the data home.
 exec {HOOK_COMMAND} status --commit HEAD --repo "$(git rev-parse --show-toplevel)"
 """
-AGENT_LINE = ("Before working on a task, run `cranepm brief <id>` and start it with "
-              "`cranepm status <id> in_progress` before your first edit; commit as `<type>(<id>): <summary>`; "
-              "add work found along the way with `cranepm add task` under the goal it serves, "
-              "and correct a task with `cranepm edit <id>`.")
-# Every earlier form of AGENT_LINE, newest last: running onboard again rewrites one in place.
+MERGE_HOOK = f"""#!/bin/sh
+{HOOK_MARKER}: records in the data home the closes the merge brought onto the main branch.
+exec {HOOK_COMMAND} status --commit ORIG_HEAD..HEAD --repo "$(git rev-parse --show-toplevel)"
+"""
+HOOKS = (("commit-msg", HOOK), ("post-commit", POST_HOOK), ("post-merge", MERGE_HOOK))  # each hook's name and text
+# Every earlier form of AGENT_LINE (cranepm/cli/work_steps.py), newest last, each kept literal: running onboard
+# again rewrites one in place.
 EARLIER_AGENT_LINES = (
     "Before working on a task, run `cpm brief <id>`; commit as `<type>(<id>): <summary>`.",
     "Before working on a task, run `cpm brief <id>`; commit as `<type>(<id>): <summary>`; "
@@ -87,11 +98,18 @@ EARLIER_AGENT_LINES = (
     "Before working on a task, run `cranepm brief <id>`; commit as `<type>(<id>): <summary>`; "
     "add work found along the way with `cranepm add task` under the goal it serves, "
     "and correct a task with `cranepm edit <id>`.",
+    "Before working on a task, run `cranepm brief <id>` and start it with "
+    "`cranepm status <id> in_progress` before your first edit; commit as `<type>(<id>): <summary>`; "
+    "add work found along the way with `cranepm add task` under the goal it serves, "
+    "and correct a task with `cranepm edit <id>`.",
 )
 # The line that loads a place's GOVERNANCE.md into every session started there, relative to the agent
 # instructions beside it, so the tracked file names no path of the machine.
 GOVERNANCE_IMPORT = f"@{GOVERNANCE_FILE}"
-_IMPORT = re.compile(rf"^@(\./)?{re.escape(GOVERNANCE_FILE)}$")
+# An import, `@<file>` at a line's start or after a space, its path ending at the first space a backslash does
+# not escape, resolved relative to the file it stands in: Claude Code's own pattern, `(?:^|\s)@((?:[^\s\\]|\\ )+)`.
+_IMPORT = re.compile(r"(?:^|(?<=\s))@((?:[^\s\\]|\\ )+)")
+_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")  # a code span, whose text Claude Code reads as code
 _FENCE = re.compile(r"^\s*(```|~~~)")
 # The agent instructions onboarding writes in a new file, at a place holding its GOVERNANCE.md.
 AGENT_INSTRUCTIONS = f"{GOVERNANCE_IMPORT}\n\n{AGENT_LINE}\n"
@@ -113,7 +131,6 @@ class Change:
     contents: str | None = None
     executable: bool = False
     config_value: str | None = None
-    removes: Path | None = None
     node: tuple[dict[str, Any], dict[str, Any], str] | None = None
     foreign: bool = False  # a hook stands at `path` that onboarding did not write
     commit: tuple[dict[str, str], str] | None = None  # the place's commit: each path from the top and its text, the subject
@@ -143,7 +160,7 @@ def planned_changes(folder: Path, project: str, workspace: Path | None, home: Pa
     if folder != workspace and workspace not in folder.parents:
         raise OnboardError(f"{short(folder)} is not under the workspace {short(workspace)}; a place is a folder under the workspace")
     place = folder.relative_to(workspace).as_posix()
-    changes = _place_changes(folder, place, project, home)
+    changes = _place_changes(folder, place, project, home, workspace)
     inside = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if inside.returncode == 0 and not is_data_home(folder, home):
         changes += _repository_changes(folder, project)
@@ -166,23 +183,20 @@ def is_data_home(folder: Path, home: Path) -> bool:
     return top(folder) == home_top
 
 
-def _place_changes(folder: Path, place: str, project: str, home: Path) -> list[Change]:
+def _place_changes(folder: Path, place: str, project: str, home: Path, workspace: Path) -> list[Change]:
     """The marker and the place in the project's node: the two records of the link."""
     changes: list[Change] = []
-    marker, old = folder / MARKER, folder / OLD_MARKER
-    wanted = marker_text(project)
-    standing = marker if marker.exists() else old if old.exists() else None
-    if standing is not None:
-        found = read_marker(standing, place)
-        if found.project is not None and found.project != project:
-            raise OnboardError(f"{short(standing)} names project {found.project}; a place belongs to one project")
+    marker = folder / MARKER
     if marker.exists():
-        if marker.read_text() != wanted:
+        found = read_marker(marker, place)
+        if found.project is not None and found.project != project:
+            raise OnboardError(f"{short(marker)} names project {found.project}; a place belongs to one project")
+        text = marker.read_text()
+        wanted = _marked(text, project, marker)
+        if wanted != text:
             changes.append(Change(f"rewrite the marker {short(marker)}", marker, wanted))
-    elif old.exists():
-        changes.append(Change(f"move the marker {short(old)} to {short(marker)}", marker, wanted, removes=old))
     else:
-        changes.append(Change(f"write the marker {short(marker)}", marker, wanted))
+        changes.append(Change(f"write the marker {short(marker)}", marker, _marked(None, project, marker)))
 
     path = home / NODES_FILE
     records = read_records(home)
@@ -191,7 +205,7 @@ def _place_changes(folder: Path, place: str, project: str, home: Path) -> list[C
         raise OnboardError(f"no project {project} in {short(path)}; a project enters the data home as its node first")
     pointer = raw.get("governance")
     in_folder = folder / GOVERNANCE_FILE
-    pointed = bool(pointer) and _states_the_why(governance_path(pointer, f"project {project}", home), project)
+    pointed = bool(pointer) and _states_the_why(governance_path(pointer, f"project {project}", home, workspace), project)
     if not pointed and not _states_the_why(in_folder, project):
         named = f" or the one its pointer names ({pointer})" if pointer else ""
         raise OnboardError(f"project {project}: no purpose, intent and objectives in {short(in_folder)}{named}; a project exists only "
@@ -201,7 +215,7 @@ def _place_changes(folder: Path, place: str, project: str, home: Path) -> list[C
             raise OnboardError(f"project {other['id']} already expects {place}; a place belongs to one project")
     changed = dict(raw)
     if not pointed:
-        changed["governance"] = pointer_text(in_folder, home)
+        changed["governance"] = pointer_text(in_folder, home, workspace)
         changes.append(Change(f"point the governance of project {project} to {changed['governance']}", path))
     places = list(raw.get("places", []))
     if place not in places:
@@ -212,6 +226,16 @@ def _place_changes(folder: Path, place: str, project: str, home: Path) -> list[C
         changes[-1] = Change(f"{changes[-1].description} in {short(path)}", path, text,  # the one write carries both
                              node=(raw, changed, place))
     return changes
+
+
+def _marked(text: str | None, project: str, marker: Path) -> str:
+    """Marker `text` naming `project` with every other key it holds kept (places.py `marked`), or refused naming the
+    marker, when its project key cannot be set keeping the others."""
+    made = marked(text, project)
+    if made is None:
+        raise OnboardError(f"{short(marker)}: its {PROJECT_KEY} key cannot be set keeping its other keys; write "
+                           f"{PROJECT_KEY} = \"{project}\" on a line of its own, then onboard the folder")
+    return made
 
 
 def _states_the_why(governance: Path, project: str) -> bool:
@@ -225,24 +249,13 @@ def _states_the_why(governance: Path, project: str) -> bool:
     return True
 
 
-def pointer_text(governance: Path, data_home: Path) -> str:
-    """The pointer to `governance` as the project's node holds it: relative to the data home when it lies
-    there, so every clone of the data home finds it wherever the clone lies; else under the home folder it
-    starts with ~."""
-    governance = governance.resolve()
-    if governance.is_relative_to(data_home.resolve()):
-        return governance.relative_to(data_home.resolve()).as_posix()
-    home = Path.home().resolve()
-    return f"~/{governance.relative_to(home).as_posix()}" if governance.is_relative_to(home) else str(governance)
-
-
 def _repository_changes(folder: Path, project: str) -> list[Change]:
-    """The commit-msg and post-commit hooks, the commit template and its setting, and the agent instructions'
+    """The commit-msg, post-commit and post-merge hooks (HOOKS), the commit template and its setting, and the agent instructions'
     import of the governance and their line."""
     top = Path(_git(folder, "rev-parse", "--show-toplevel")).resolve()
     changes: list[Change] = []
 
-    for name, wanted_hook in (("commit-msg", HOOK), ("post-commit", POST_HOOK)):
+    for name, wanted_hook in HOOKS:
         hook = _git_path(top, "hooks") / name
         if hook.exists():
             current = hook.read_text()
@@ -264,10 +277,10 @@ def _repository_changes(folder: Path, project: str) -> list[Change]:
     if configured != str(template):
         changes.append(Change(f"set git config commit.template {short(template)}", top, config_value=str(template)))
 
-    instructions = _instructions(top)
-    text = instructions.read_text() if instructions.exists() else ""
-    made, text = _instructed(folder, project, instructions, text)  # the last change carries the file's whole new text
-    changes += [Change(description, instructions, text if i == len(made) - 1 else None) for i, description in enumerate(made)]
+    made, texts = _instructed(folder, project, top, lambda path: path.read_text() if path.is_file() else None)
+    last = {path: i for i, (_, path) in enumerate(made)}  # each file's last change carries its whole new text
+    changes += [Change(description, path, texts[path] if last[path] == i else None)
+                for i, (description, path) in enumerate(made)]
     return changes
 
 
@@ -276,31 +289,55 @@ def _instructions(top: Path) -> Path:
     return top / "CLAUDE.md" if (top / "CLAUDE.md").exists() else top / AGENTS_FILE
 
 
-def _instructed(folder: Path, project: str, instructions: Path, text: str) -> tuple[list[str], str]:
-    """Agent instructions `text` with the import of the governance and the agent line onboarding wants in
-    them: each change described, and the text with them made."""
-    made: list[str] = []
-    if folder.resolve() == instructions.parent and _states_the_why(folder / GOVERNANCE_FILE, project) \
-            and not imports_governance(text):
-        made.append(f"{_verb(instructions, text)} {short(instructions)}: {GOVERNANCE_IMPORT}")
-        text = _appended(text, GOVERNANCE_IMPORT)
-    if AGENT_LINE not in text:
-        lines = text.splitlines(keepends=True)
-        earlier = [i for i, line in enumerate(lines) if line.rstrip("\r\n") in EARLIER_AGENT_LINES]
-        if earlier:
+def instruction_files(root: Path, top: Path, read: Callable[[Path], str | None]) -> dict[Path, str]:
+    """The agent instructions `root`, with its text as `read` gives it, empty where it gives none, then each
+    file of the repository at `top` it imports, directly or through another (`imports`), with its text. A
+    file `read` gives no text for, or outside the repository, which no other clone holds, is left out."""
+    texts = {root: read(root) or ""}
+    pending = [root]
+    while pending:
+        importing = pending.pop(0)
+        for path in imports(importing, texts[importing]):
+            if path not in texts and top in path.parents and (text := read(path)) is not None:
+                texts[path] = text
+                pending.append(path)
+    return texts
+
+
+def _instructed(folder: Path, project: str, top: Path,
+                read: Callable[[Path], str | None]) -> tuple[list[tuple[str, Path]], dict[Path, str]]:
+    """The repository's agent instructions, each file's text as `read` gives it (`instruction_files`), with the
+    import of the governance and the agent line onboarding wants in them: each change described with the file
+    it is made in, and each file changed with its new text."""
+    root = _instructions(top)
+    texts = instruction_files(root, top, read)
+    made: list[tuple[str, Path]] = []
+    changed: dict[Path, str] = {}
+
+    def change(verb: str, path: Path, line: str, text: str) -> None:
+        made.append((f"{verb} {short(path)}: {line}", path))
+        texts[path] = changed[path] = text
+
+    governance = folder.resolve() / GOVERNANCE_FILE
+    if folder.resolve() == top and _states_the_why(governance, project) \
+            and not any(governance in imports(path, text) for path, text in texts.items()):
+        change(_verb(root, texts[root]), root, GOVERNANCE_IMPORT, _appended(texts[root], GOVERNANCE_IMPORT))
+    if not any(AGENT_LINE in text for text in texts.values()):
+        for path, text in list(texts.items()):
+            lines = text.splitlines(keepends=True)
+            earlier = [i for i, line in enumerate(lines) if line.rstrip("\r\n") in EARLIER_AGENT_LINES]
             for i in earlier:
                 lines[i] = AGENT_LINE + lines[i][len(lines[i].rstrip("\r\n")):]
-            made.append(f"rewrite the line in {short(instructions)}: {AGENT_LINE}")
-            text = "".join(lines)
-        else:
-            made.append(f"{_verb(instructions, text)} {short(instructions)}: {AGENT_LINE}")
-            text = _appended(text, AGENT_LINE)
-    return made, text
+            if earlier:
+                change("rewrite the line in", path, AGENT_LINE, "".join(lines))
+        if not any(AGENT_LINE in text for text in texts.values()):
+            change(_verb(root, texts[root]), root, AGENT_LINE, _appended(texts[root], AGENT_LINE))
+    return made, changed
 
 
 def _place_commit(folder: Path, project: str, title: str, arriving: bool) -> list[Change]:
     """The commit of onboarding's record in the place's repository, or none when its last commit holds it:
-    the marker, the agent instructions with onboarding's lines made in the last commit's text, and the
+    the marker and the agent instructions, each the last commit's text with onboarding's change made, and the
     folder's GOVERNANCE.md as it stands when the last commit holds none there or the folder is `arriving`,
     becoming a place of the project now, so the governance the project is brought in with is committed and
     a revision in progress in a place onboarded before stays uncommitted. A path the repository ignores is
@@ -309,17 +346,16 @@ def _place_commit(folder: Path, project: str, title: str, arriving: bool) -> lis
     folder = folder.resolve()
     files: dict[str, str] = {}
     marker = (folder / MARKER).relative_to(top).as_posix()
-    if _committed(top, marker) != marker_text(project):
-        files[marker] = marker_text(project)
+    last_marker = _committed(top, marker)
+    wanted = _marked(last_marker, project, folder / MARKER)
+    if wanted != last_marker:
+        files[marker] = wanted
     governance = folder / GOVERNANCE_FILE
     committed = _committed(top, governance.relative_to(top).as_posix())
     if _states_the_why(governance, project) and (committed is None or arriving) and committed != governance.read_text():
         files[governance.relative_to(top).as_posix()] = governance.read_text()
-    instructions = _instructions(top)
-    last = _committed(top, instructions.name)
-    _, text = _instructed(folder, project, instructions, last or "")
-    if text != last:
-        files[instructions.name] = text
+    _, texts = _instructed(folder, project, top, lambda path: _committed(top, path.relative_to(top).as_posix()))
+    files |= {path.relative_to(top).as_posix(): text for path, text in texts.items()}
     ignored = [path for path in files if _ignored(top, path)]
     files = {path: text for path, text in files.items() if path not in ignored}
     if not files:
@@ -358,16 +394,24 @@ def commit_place(changes: list[Change], note: str | None) -> str | None:
     return _git(planned.path, "rev-parse", "--short", "HEAD")
 
 
-def imports_governance(text: str) -> bool:
-    """Whether agent instructions `text` import the GOVERNANCE.md beside them: a line `@GOVERNANCE.md` or
-    `@./GOVERNANCE.md` outside a fenced block, which Claude Code reads as code and imports nothing from."""
+def imports(path: Path, text: str) -> list[Path]:
+    """The files agent instructions `text`, at `path`, import, as Claude Code reads them: each `@<file>` at a
+    line's start or after a space, on a line of its own or within prose, outside a fenced block and a code
+    span, which Claude Code reads as code and imports nothing from. The path ends at the first space a
+    backslash does not escape, so `See @AGENTS.md first.` imports AGENTS.md, and a full stop right after a
+    path is part of it, as Claude Code's pattern takes it; a quoted path imports nothing. The file is
+    resolved from `path`'s folder, so `@GOVERNANCE.md` and `@./GOVERNANCE.md` name the same file."""
+    found: list[Path] = []
     fenced = False
     for line in text.splitlines():
         if _FENCE.match(line):
             fenced = not fenced
-        elif not fenced and _IMPORT.match(line.strip()):
-            return True
-    return False
+        elif not fenced:
+            for imported in _IMPORT.finditer(_CODE_SPAN.sub(" ", line)):
+                named = imported.group(1).replace("\\ ", " ")
+                if named[0] not in "\"'":
+                    found.append((path.parent / Path(named).expanduser()).resolve())
+    return found
 
 
 def _verb(instructions: Path, text: str) -> str:
@@ -414,6 +458,4 @@ def apply_changes(changes: list[Change]) -> str | None:
         change.path.write_text(change.contents)
         if change.executable:
             change.path.chmod(0o755)
-        if change.removes is not None:
-            change.removes.unlink()
     return made

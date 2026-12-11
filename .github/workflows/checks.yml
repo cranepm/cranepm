@@ -1,6 +1,9 @@
 # The checks every pull request to CranePM's repository passes before review (CONTRIBUTING.md):
 # each commit in the convention's form and signed off (`make commits`), and the full tier (`make full`) on
-# Ubuntu and macOS by every supported Python, from requires-python's floor to the development environment's.
+# macOS by every supported Python, from requires-python's floor to the development environment's. macOS is the
+# system CranePM supports, so its cells alone gate a pull request and main, and the README's badge shows them.
+# Ubuntu, which CranePM does not support, runs the same cells for information: each may fail without failing the
+# run (continue-on-error), so its status stays checked and shown, in its own job's result, and never gates.
 # Each cell's environment is environment.yml with its python pin replaced by the matrix's Python, as
 # setup-miniconda's python-version patches an environment file; v4 replaces the pin, where v3 appended a
 # second one that no solver can meet. Ubuntu is named, 24.04, the newest Ubuntu the frontend's Playwright
@@ -9,9 +12,10 @@
 # The full tier also runs on each push to main, whose commits are releases, so each release shows its checks
 # and the README's badge their status; the commit form is a contributor's, so it is checked on pull requests
 # alone. A pull request's new push cancels its older run; each push to main runs to its end.
-# Each runs as a make target, so a contributor runs the same checks on their own machine first. Each job runs
+# Each runs as a make target, so a contributor runs the same checks on their own machine first; a runner is the
+# checks' alone, so the full tier's tests run on each runner's own count of workers (TEST_WORKERS=auto). Each job runs
 # only in cranepm/cranepm, so a fork's own Actions run none (tests/test_workflows.py holds the condition, the
-# triggers and the matrix).
+# triggers, the matrix, which cells gate, and the full tier's run line).
 name: checks
 
 on:
@@ -53,12 +57,15 @@ jobs:
         os: [ubuntu-24.04, macos-latest]
         python: ["3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os != 'macos-latest' }}
     if: github.repository == 'cranepm/cranepm'
     defaults:
       run:
         shell: bash -el {0}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the release tags, whose notes tests/test_changelog.py holds the changelog to
       - uses: conda-incubator/setup-miniconda@v4
         with:
           miniforge-version: latest
@@ -75,4 +82,4 @@ jobs:
         run: |
           echo "node $(node --version) from $(command -v node)"
           cd frontend && npm ci && npx playwright install --with-deps chromium
-      - run: make full
+      - run: make full TEST_WORKERS=auto

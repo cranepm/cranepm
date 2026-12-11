@@ -6,8 +6,6 @@ tested in tests/engine/test_health.py; this checks what the command prints and r
 """
 
 import json
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -15,19 +13,14 @@ import pytest
 from datahome_builder import update_node, write_data_home
 from scratch_governance import FIXTURE_ZONE
 from conftest import zone_named
+from conftest import cli
 
-ROOT = Path(__file__).resolve().parents[2]
 DATA_DATE = "2026-11-16T14:00:00Z"
 pytestmark = zone_named(FIXTURE_ZONE)
 SECTIONS = ["LATE", "WILL MISS: HARD DEADLINES", "WILL MISS: SOFT DEADLINES", "AT RISK: CRITICAL (NO FLOAT)",
             "AT RISK: UNDER 8 WORKING HOURS OF FLOAT",
             "SLIPPED", "BUDGETS",
             "WEEKS: ALEX'S HOURS BY CATEGORY AGAINST ITS WEEKLY TARGET, AND THE HOURS FREE"]
-
-
-def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)], capture_output=True, text=True,
-                          cwd=ROOT)
 
 
 def health(home: Path, *extra: str) -> str:

@@ -5,10 +5,9 @@ How a choice in the work is decided, by the principles and guards of the working
 under the principles settles a composition, and a guard holds a seam. The seams the guards
 hold are who decides and when the work is done.
 
-Every session runs these steps, in order, for each choice the work raises. The governance a choice
-derives from is the nearest layer that states one: the project's `GOVERNANCE.md`, or, where the
-project has none yet, the governance of the project above it in the plan, up to the root's, which
-states the why of all the user's work.
+Every session runs these steps, in order, for each choice the work raises. The section Governance
+through the project tree, in `governance.md` beside this file, says how to find the governance a
+choice derives from.
 
 - **The human** and **the agent:** the person who holds the work and the model that works with
   them, as the working principles' context names them.
@@ -25,11 +24,14 @@ The chart is the order every session runs; each numbered section below states wh
 ```mermaid
 flowchart TD
     S1["1 choice-arises<br/>Which flow raised this choice?"] --> S2["2 serves-governance<br/>Which purpose or objective does it serve?"]
-    S2 -->|serves none| OUT["Outside the work"]
+    S2 -->|serves none, or two statements pull apart| GQ{"Is there a why no level states<br/>that would decide it once stated?"}
+    GQ -->|no| OUT["Outside the work"]
+    GQ -->|yes| HUM["Governance gap: to the human,<br/>with its proof and proposed wording"]
+    HUM -->|the human revises the governance| GV
     S2 --> S3["3 governing-principles<br/>Which principles govern it?"]
     S3 --> FIT{"Do the principles<br/>fit this choice?"}
     FIT -->|yes, nearly always| S4["4 grounded<br/>What does it rest on?"]
-    FIT -->|no: a principle looks wrong or incomplete| STOP["Stop and bring it to the human:<br/>the principle, the choice that showed it,<br/>proposed wording. The principles untouched"]
+    FIT -->|no: a principle looks wrong or incomplete, or two stall it| STOP["Stop and bring it to the human:<br/>the principle, the choice that showed it,<br/>proposed wording. The principles untouched"]
     STOP --> HD{"The human decides"}
     HD -->|change it| CHG["The principle's wording is edited<br/>in the working principles;<br/>the commit names the choice that showed the need<br/>and the human's call"]
     HD -->|keep it| KEEP["Nothing changes"]
@@ -38,8 +40,8 @@ flowchart TD
     S4 -->|no grounds yet| OQ["Open question,<br/>recorded where it belongs"]
     S4 --> S5["5 evidence-before-ruling<br/>Write the expected answer, then read the evidence"]
     S5 --> S6["6 weigh<br/>Alternatives against the principles, existing home first"]
-    S6 --> S7{"7 who-decides<br/>Is it one of human-holds-the-why's kinds?"}
-    S7 -->|no| CL["The agent takes the alternative<br/>the principles favor"]
+    S6 --> S7{"7 who-decides<br/>Does it express what the work means,<br/>or can it not be undone?"}
+    S7 -->|no: it only has to conform| CL["The agent takes the alternative<br/>the principles favor"]
     S7 -->|yes, the principles settle it| REV["Take it, marked for the human's review<br/>with its kind and its trace"]
     S7 -->|yes, left open or cannot be undone| ASK["Ask the human:<br/>alternatives and a recommendation"]
     REV -.->|the human revises it at review| RT
@@ -58,7 +60,7 @@ flowchart TD
     S9 --> S10{"10 is-it-done<br/>Criteria, closed loop, or judgment"}
     S10 -->|not yet| S8
     S10 -->|done| S11["11 the-decision<br/>Objective, principles, grounds, alternatives, reason<br/>in the commit message; the principles untouched"]
-    RT -.->|needed a step the governance does not state| HUM["Governance gap:<br/>to the human to settle"]
+    RT -.->|reaches a governance gap| HUM
 ```
 
 ## 1. choice-arises
@@ -68,21 +70,26 @@ decision returns to the flow that raised it.
 - Principles: each-layer-predicts-the-next
 
 ## 2. serves-governance
-A choice serves a purpose, intent or objective of the project's governance. A choice that serves
-none belongs outside the work.
+A choice serves a purpose, intent or objective of the project's governance. A governance gap is a
+why that no level of the chain states, and that would decide the choice once stated. A choice
+that serves none, or that two statements pull apart, either shows a gap, which goes to the human
+with its proof and proposed wording for the human to decide, or belongs outside the work.
 - Asks: Which purpose or objective of `GOVERNANCE.md` does this choice serve?
-- Check: the decision's commit message names the objective it serves.
-- Principles: human-holds-the-why
+- Check: the decision's record names the statement it serves in the task's own project, by its file,
+  the file's version and its slug (`Serves`). Where the trace climbed, the record names the statement
+  it climbed to (`Settled-by`). The trace-decision skill gives the record's form.
+- Principles: human-holds-the-why, claims-carry-their-check, one-home-per-idea
 
 ## 3. governing-principles
 The principles that govern a choice are named before it is settled, and each is asked whether it
 fits this choice. Nearly always they do, and the work goes on. When a principle looks wrong or
-incomplete for the choice, the work stops and goes to the human with the principle, the choice
-that showed it, and proposed wording; the working principles are not touched. The human decides. When the
-human changes the principle, its wording is edited in the working principles, or in the principles brief
-the project names, by a commit that names the choice that showed the need and the human's call.
-When the human keeps it, nothing changes. Either way the choice is traced again from here, under
-the principle as it now stands.
+incomplete for the choice, or two pull against each other so that neither settles it, the work stops
+and goes to the human with the principle or the two, the choice that showed it, and proposed wording;
+the working principles are not touched. The human decides. When the human changes the principle, its
+wording is edited in the working principles, or in the principles brief the project names, by a
+commit that names the choice that showed the need and the human's call. When the human keeps it,
+nothing changes. Either way the choice is traced again from here, under the principle as it now
+stands.
 - Asks: Which principles of the brief govern this choice, and do they fit it?
 - Check: the decision's commit message names the principles that govern it; each change to a
   principle's wording is in a commit that names the choice that showed the need and the human's
@@ -128,17 +135,22 @@ name against its siblings and its readers, name the form mirrored, hold what the
   mirror-an-existing-form, claims-carry-their-check
 
 ## 7. who-decides
-The guard of human-holds-the-why holds this seam. The human who holds the project
-decides the kinds human-holds-the-why names, and the agent decides every other choice, taking the alternative the governing principles
-favor. Whether a choice is one of those kinds is derived from the governance and the brief, as
-every choice is.
+The guard of human-holds-the-why holds this seam, along the line the principle draws: the human
+decides the choices that express what the work means, and any action that cannot be undone; the
+agent decides the choices that only have to conform, where a principle's guard can check them, and
+takes the alternative the governing principles favor. The step asks that first, and names a kind
+only for a choice that is the human's, by the token human-holds-the-why or the place's principles
+brief gives it. Which side of the line a choice falls on is derived from the governance and the
+brief, as every choice is.
 
-A choice of those kinds reaches the human in one of two forms, as human-holds-the-why's guard states:
+A choice of the human's reaches the human in one of two forms, as human-holds-the-why's guard states:
 - Where the governing principles settle it, the agent takes it, marked for the human's review.
-  The report that hands the work back names it with its kind and its trace, and nothing of
-  those kinds is presented as settled until the human accepts or revises it at review. An
-  acceptance leaves it as the content of what it concerns. A revision is an answer, re-traced
-  as below.
+  The report that hands the work back names it with its kind and its trace. A choice taken for
+  review stands as taken, the content of what it concerns, unless the human revises it. A
+  revision is a new decision, the human's answer re-traced as below, and the commit that
+  records it names the commit holding the decision it replaces (`Revises`). When the human keeps a
+  choice at review, a commit records that too. Its prose quotes the human's answer, and its record
+  names the commit that took the choice (`Accepts`).
 - Where the principles leave it open, it is asked. An action that cannot be undone is asked
   before it is taken, since review can revise only what can be restored.
 
@@ -154,9 +166,9 @@ human as its ground, so each answer shows how the governance flows down to choic
   by revising the governance, which is the human's to change. The work acts on neither until
   the trace and the answer agree.
 
-A human answer whose re-trace needed a step the governance does not state shows a gap in the
-governance, which goes to the human to settle by revising `GOVERNANCE.md` with their agent. The governance and the
-principles are the human's to change.
+A human answer whose re-trace reaches a governance gap, as step 2 defines it, goes to the human
+to settle by revising `GOVERNANCE.md` with their agent. The governance and the principles are the
+human's to change.
 
 Setting a question aside is a scope-of-work decision.
 
@@ -176,7 +188,7 @@ report are grounds the trace weighs, never a warrant in its place.
 A decision is carried into the work's structure first: the principles, then the contracts at
 their seams, then the parts, with procedure last inside that structure. A subagent builds
 structure from a recorded decision. What a part holds is derived through the principles, and
-reaches the human only where it is one of human-holds-the-why's kinds.
+reaches the human only where step 7 finds it the human's.
 - Asks: What structure does it sit inside?
 - Check: each piece of content follows the settled contract it sits inside.
 - Principles: each-layer-predicts-the-next, expose-what-the-layer-above-needs
@@ -185,7 +197,7 @@ reaches the human only where it is one of human-holds-the-why's kinds.
 The checks show the content holding as it stands: a check that flags an open question stays
 while the question is open. Where a check conflicts with content, the content is taken as wrong
 unless the evidence shows the check wrong. Revising a check is then a decision traced like any
-other, and it reaches the human only where it touches one of human-holds-the-why's kinds. A check counts
+other, and it reaches the human only where step 7 finds it the human's. A check counts
 once it has caught a planted error and stayed quiet on text that holds none. A fresh review, by a reviewer that wrote nothing it checks,
 counts once it has caught errors planted in a copy of the work, one of them in its source. A
 finding that sends a decision to the wrong party stops the work. A statement in prohibition form
@@ -205,8 +217,9 @@ human's judgment, made at any time.
 - Principles: done-when-it-fits, human-holds-the-why
 
 ## 11. the-decision
-The decision carries what it follows from in the commit message rather than the file: its
-objective, its principles, its grounds, the alternatives weighed and the reason for the choice.
+The decision carries what it follows from in the commit message rather than the file. The commit
+message holds it in the decision record's one form: its objective, its principles, its grounds, the
+alternatives weighed and the reason for the choice.
 The working principles are not touched. It returns to the flow that raised the choice.
 - Check: the commit message that makes the decision names its objective, its principles, its
   grounds, each alternative weighed, and the reason for the choice.
@@ -216,4 +229,4 @@ The working principles are not touched. It returns to the flow that raised the c
 A choice can move across the who-decides seam as the work learns. An answer's content, read with
 the principles, settles later choices of its kind, so they are taken and marked for review
 rather than asked again; content stated as a rule carries a check that settles later cases.
-A guard that misfires returns its seam to judgment. Moving a choice off human-holds-the-why's kinds is the human's decision.
+A guard that misfires returns its seam to judgment. Moving the line human-holds-the-why draws is the human's decision.

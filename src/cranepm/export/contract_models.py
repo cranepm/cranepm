@@ -38,9 +38,9 @@ class Project(BaseModel):
         ),
     ]
     goal: Annotated[
-        str,
+        str | None,
         Field(
-            description='One or two sentences stating why the project exists, shown on the project card.',
+            description='One or two sentences stating why the project exists, shown on the project card; null for a project not on this machine, whose GOVERNANCE.md lies in a folder this machine lacks, so its goal is unread.',
             min_length=1,
         ),
     ]

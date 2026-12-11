@@ -5,8 +5,8 @@ contract/fixtures/minimal.json, each project's parent among them; every computed
 the fixture's.
 """
 
-import json
 from datetime import datetime, time, timezone
+from itertools import takewhile
 from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any
@@ -14,23 +14,20 @@ from typing import Any
 import pytest
 
 from cranepm.domain.model import (
-    Availability, AvailabilityException, Deadline, DeadlineKind, Dependency, FixedBlock, Group, Project, Resource, ResourceKind, State, Status,
-    Task, TimeRange,
+    Availability, AvailabilityException, Deadline, DeadlineKind, Dependency, FixedBlock, Group, Project, State, Status, Task,
+    TimeRange,
 )
 from cranepm.engine import critical_path
 from cranepm.engine.critical_path import CpmScheduler, Placement, _Edge, _Run
 from cranepm.engine.slots import slot_floor
 from cranepm.engine.errors import CycleError, SchedulingInputError
 from cranepm.engine.schedule import HeldUp, HoldKind, Schedule
-from engine_builders import EVERY_DAY, NY, WEEKDAYS, availability, utc
+from state_builder import AGENTS, AROUND_THE_CLOCK, EVERY_DAY, HUMAN, NY, WEEKDAYS, ZONES, availability, task, utc
 from registries import CATEGORIES, TASK_TYPES
+from datahome_builder import FIXTURE_DATA
+from session_machine import REPO_ROOT
 
-FIXTURE = Path(__file__).resolve().parents[2] / "contract" / "fixtures" / "minimal.json"
-ZONES = {"America/New_York": NY}
-RESOURCES = (
-    Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1),
-    Resource("agents", "Agents", ResourceKind.RENEWABLE, "hours", 5),
-)
+RESOURCES = (HUMAN, AGENTS)
 AVAILABILITIES = (availability("human"), availability("agents"))
 
 
@@ -39,7 +36,7 @@ def _instant(text: str | None) -> datetime | None:
 
 
 def fixture_state() -> tuple[State, datetime, dict[str, Any]]:
-    data = json.loads(FIXTURE.read_text())
+    data = FIXTURE_DATA
     tasks, groups = [], []
     for t in data["tasks"]:
         if t["kind"] == "group":
@@ -115,11 +112,6 @@ def test_reordered_input_gives_the_same_schedule() -> None:
 
 # ----- small networks -----
 
-def task(ident: str, hours: float = 8, deps: tuple[tuple[str, float], ...] = (), **kwargs: Any) -> Task:
-    return Task(id=ident, parent=kwargs.pop("parent", ident.split("-")[0]), title=ident, purpose="p", acceptance_criteria="a",
-                type="code", status=kwargs.pop("status", Status.NOT_STARTED), owner=kwargs.pop("owner", "human"),
-                hours=hours, dependencies=tuple(Dependency(p, lag) for p, lag in deps), **kwargs)
-
 
 def group(ident: str, **kwargs: Any) -> Group:
     return Group(id=ident, parent=kwargs.pop("parent", ident.split("-")[0]), title=ident, **kwargs)
@@ -142,24 +134,24 @@ def test_output_order_puts_a_numbered_id_in_natural_order() -> None:
 
 def test_cycle_names_its_tasks_from_the_smallest_id() -> None:
     with pytest.raises(CycleError, match=r"dependency cycle: a-2 -> a-3 -> a-2") as caught:
-        run(task("a-1"), task("a-2", deps=(("a-3", 0),)), task("a-3", deps=(("a-2", 0),)))
+        run(task("a-1"), task("a-2", after=(("a-3", 0),)), task("a-3", after=(("a-2", 0),)))
     assert caught.value.ids == ("a-2", "a-3")
     assert str(caught.value) == "dependency cycle: a-2 -> a-3 -> a-2"
 
 
 def test_cycle_is_named_when_the_smallest_id_waits_downstream_of_it() -> None:
     with pytest.raises(CycleError, match=r"dependency cycle: a-2 -> a-3 -> a-2"):
-        run(task("a-1", deps=(("a-2", 0),)), task("a-2", deps=(("a-3", 0),)), task("a-3", deps=(("a-2", 0),)))
+        run(task("a-1", after=(("a-2", 0),)), task("a-2", after=(("a-3", 0),)), task("a-3", after=(("a-2", 0),)))
 
 
 def test_cycle_is_written_from_predecessor_to_successor() -> None:
     with pytest.raises(CycleError, match=r"dependency cycle: a-1 -> a-2 -> a-3 -> a-1"):
-        run(task("a-1", deps=(("a-3", 0),)), task("a-2", deps=(("a-1", 0),)), task("a-3", deps=(("a-2", 0),)))
+        run(task("a-1", after=(("a-3", 0),)), task("a-2", after=(("a-1", 0),)), task("a-3", after=(("a-2", 0),)))
 
 
 def test_dependency_on_own_group_is_a_cycle() -> None:
     with pytest.raises(CycleError, match="a-2"):
-        run(group("a-1"), task("a-2", parent="a-1", deps=(("a-1", 0),)))
+        run(group("a-1"), task("a-2", parent="a-1", after=(("a-1", 0),)))
 
 
 def _state(*nodes: Task | Group, avail: tuple[Availability, ...] = AVAILABILITIES) -> State:
@@ -170,11 +162,11 @@ def _state(*nodes: Task | Group, avail: tuple[Availability, ...] = AVAILABILITIE
 
 def test_the_network_check_names_a_cycle_without_placing_any_task() -> None:
     with pytest.raises(CycleError, match=r"dependency cycle: a-2 -> a-3 -> a-2"):
-        critical_path.check_network(_state(task("a-1"), task("a-2", deps=(("a-3", 0),)), task("a-3", deps=(("a-2", 0),))), ZONES)
+        critical_path.check_network(_state(task("a-1"), task("a-2", after=(("a-3", 0),)), task("a-3", after=(("a-2", 0),))), ZONES)
 
 
 def test_the_network_check_passes_attended_agent_work_and_refuses_an_owner_with_no_availability() -> None:
-    critical_path.check_network(_state(task("a-1", owner="agents", attended=True), task("a-2", deps=(("a-1", 0),))), ZONES)
+    critical_path.check_network(_state(task("a-1", owner="agents", attended=True), task("a-2", after=(("a-1", 0),))), ZONES)
     with pytest.raises(SchedulingInputError, match="a-1: owner 'agents' has no availability"):
         critical_path.check_network(_state(task("a-1", owner="agents"), avail=(availability("human"),)), ZONES)
     with pytest.raises(SchedulingInputError, match="no zone given"):
@@ -192,14 +184,14 @@ def test_deadline_on_a_non_working_day() -> None:
 
 def test_inherited_float_from_a_deadline_it_feeds() -> None:
     gate = Deadline(utc("2026-11-17T22:00"), DeadlineKind.HARD)
-    s = run(task("a-1"), task("a-2", hours=0, deps=(("a-1", 0),), deadline=gate), task("a-3", hours=24, owner="agents"))
+    s = run(task("a-1"), task("a-2", hours=0, after=(("a-1", 0),), deadline=gate), task("a-3", hours=24, owner="agents"))
     assert s.tasks["a-1"].total_float_hours == 8
     assert s.tasks["a-1"].late_finish == utc("2026-11-17T22:00")
     assert not s.tasks["a-1"].critical
 
 
 def test_attended_agent_work_runs_only_where_the_human_is_available() -> None:
-    early = Availability("agents", "America/New_York", tuple((TimeRange(time(6), time(22)),) for _ in range(7)))
+    early = Availability("agents", NY.key, tuple((TimeRange(time(6), time(22)),) for _ in range(7)))
     avail = (availability("human"), early)
     s = run(task("a-1", hours=2, owner="agents"), task("a-2", hours=2, owner="agents", attended=True),
             data_date="2026-11-16T11:00", avail=avail)
@@ -227,7 +219,7 @@ def test_w10_snet_in_non_working_time_holds_work_until_the_next_working_slot() -
 
 
 def test_lag_counts_on_the_successors_working_time() -> None:
-    s = run(task("a-1", hours=7), task("a-2", hours=1, deps=(("a-1", 2),)))
+    s = run(task("a-1", hours=7), task("a-2", hours=1, after=(("a-1", 2),)))
     assert s.tasks["a-1"].finish == utc("2026-11-16T21:00")
     assert s.tasks["a-2"].start == utc("2026-11-17T15:00")
 
@@ -317,20 +309,20 @@ def test_natural_key_order() -> None:
 def test_cycle_search_starts_from_the_smallest_id_in_natural_order() -> None:
     # Two cycles; in string order "a-10" would come first.
     with pytest.raises(CycleError) as caught:
-        run(task("a-2", deps=(("a-3", 0),)), task("a-3", deps=(("a-2", 0),)),
-            task("a-10", deps=(("a-11", 0),)), task("a-11", deps=(("a-10", 0),)))
+        run(task("a-2", after=(("a-3", 0),)), task("a-3", after=(("a-2", 0),)),
+            task("a-10", after=(("a-11", 0),)), task("a-11", after=(("a-10", 0),)))
     assert caught.value.ids == ("a-2", "a-3")
 
 
 def test_cycle_search_follows_the_smallest_predecessor_in_natural_order() -> None:
     with pytest.raises(CycleError) as caught:
-        run(task("a-1", deps=(("a-2", 0), ("a-10", 0))), task("a-2", deps=(("a-1", 0),)), task("a-10", deps=(("a-1", 0),)))
+        run(task("a-1", after=(("a-2", 0), ("a-10", 0))), task("a-2", after=(("a-1", 0),)), task("a-10", after=(("a-1", 0),)))
     assert caught.value.ids == ("a-1", "a-2")
 
 
 def test_cycle_is_rotated_to_its_smallest_id_in_natural_order() -> None:
     with pytest.raises(CycleError) as caught:
-        run(task("a-2", deps=(("a-10", 0),)), task("a-10", deps=(("a-2", 0),)))
+        run(task("a-2", after=(("a-10", 0),)), task("a-10", after=(("a-2", 0),)))
     assert str(caught.value) == "dependency cycle: a-2 -> a-10 -> a-2"
 
 
@@ -360,7 +352,7 @@ def test_attended_work_without_the_humans_availability_is_named() -> None:
 def test_a_dependency_on_a_group_waits_on_every_task_beneath_it_nested_groups_included() -> None:
     # g-3 sits in g-2 inside g-1 and runs Monday; g-9 depends on g-1, so it starts when g-3 ends.
     schedule = run(group("g-1"), group("g-2", parent="g-1"), task("g-3", parent="g-2"),
-                   task("g-9", deps=(("g-1", 0),)))
+                   task("g-9", after=(("g-1", 0),)))
     assert schedule.tasks["g-9"].start == utc("2026-11-17T14:00")
 
 
@@ -391,12 +383,94 @@ def test_readiness_waits_on_every_predecessor_behind_cancelled_ones() -> None:
     cancelled = {"status": Status.CANCELLED}
     schedule = run(
         task("x-1"),
-        task("x-2", deps=(("x-4", 0),), **cancelled),
-        task("x-3", deps=(("x-4", 0),), **cancelled),
+        task("x-2", after=(("x-4", 0),), **cancelled),
+        task("x-3", after=(("x-4", 0),), **cancelled),
         task("x-4", status=Status.DONE, actual_start=utc("2026-11-12T14:00"), actual_finish=utc("2026-11-12T22:00")),
-        task("x-9", deps=(("x-1", 0), ("x-2", 0), ("x-3", 0))),
+        task("x-9", after=(("x-1", 0), ("x-2", 0), ("x-3", 0))),
     )
     assert not schedule.tasks["x-9"].ready
+
+
+
+# ----- ready, as the spec states it -----
+
+SPEC = REPO_ROOT / "docs" / "SPEC.md"
+MONDAY, OFF_GRID, SATURDAY = "2026-11-16T14:00", "2026-11-16T14:05", "2026-11-21T14:00"  # 09:00, 09:05 and Saturday in New York
+DONE = {"status": Status.DONE, "actual_start": utc("2026-11-12T14:00"), "actual_finish": utc("2026-11-12T22:00")}
+STARTED = {"status": Status.IN_PROGRESS, "actual_start": utc("2026-11-13T14:00"), "remaining_hours": 4}
+CANCELLED = {"status": Status.CANCELLED}
+
+
+def snet(text: str) -> dict[str, datetime]:
+    return {"start_no_earlier_than": utc(text)}
+
+
+# Each clause of the spec's Ready, with the plans the code must find ready under it and those it must not, each plan
+# the node read, its nodes and its data date. A group's status is derived from the tasks beneath it, and the data date
+# rounds up to the 15-minute grid (section 5, Edges of the grid), so their plans sit under the clauses they refine.
+READY_CLAUSES: tuple[tuple[str, tuple[tuple[str, tuple[Task | Group, ...], str], ...],
+                       tuple[tuple[str, tuple[Task | Group, ...], str], ...]], ...] = (
+    ("it hasn't started",
+     (("r-9", (task("r-9"),), MONDAY),
+      ("r-g", (group("r-g"), task("r-0"), task("r-1", parent="r-g", after="r-0")), MONDAY)),
+     (("r-9", (task("r-9", **STARTED),), MONDAY), ("r-9", (task("r-9", **DONE),), MONDAY),
+      ("r-9", (task("r-9", **CANCELLED),), MONDAY),
+      ("r-g", (group("r-g"), task("r-1", parent="r-g", **STARTED), task("r-2", parent="r-g")), MONDAY),
+      ("r-g", (group("r-g"), task("r-1", parent="r-g", **DONE)), MONDAY))),
+    ('its "not before" date, if it has one, has come',
+     (("r-9", (task("r-9", **snet("2026-11-16T13:00")),), MONDAY), ("r-9", (task("r-9", **snet(MONDAY)),), MONDAY),
+      ("r-9", (task("r-9", **snet("2026-11-16T14:15")),), OFF_GRID)),
+     (("r-9", (task("r-9", **snet("2026-11-16T14:15")),), MONDAY),
+      ("r-9", (task("r-9", **snet("2026-11-16T14:16")),), OFF_GRID))),
+    ("every task it waits on is done",
+     (("r-9", (task("r-1", **DONE), task("r-9", after="r-1")), MONDAY),),
+     (("r-9", (task("r-1"), task("r-9", after="r-1")), MONDAY),
+      ("r-9", (task("r-1", **STARTED), task("r-9", after="r-1")), MONDAY))),
+    ("Waiting on a group means waiting on every task in it",
+     (("r-9", (group("r-g"), task("r-1", parent="r-g", **DONE), task("r-2", parent="r-g", **DONE),
+               task("r-9", after="r-g")), MONDAY),),
+     (("r-9", (group("r-g"), task("r-1", parent="r-g", **DONE), task("r-2", parent="r-g"),
+               task("r-9", after="r-g")), MONDAY),)),
+    ("a cancelled task passes its own waits on",
+     (("r-9", (task("r-1", **DONE), task("r-2", after="r-1", **CANCELLED), task("r-9", after="r-2")), MONDAY),),
+     (("r-9", (task("r-1"), task("r-2", after="r-1", **CANCELLED), task("r-9", after="r-2")), MONDAY),)),
+    ("Ready ignores lag",
+     (("r-9", (task("r-1", **DONE), task("r-9", after=(("r-1", 40),))), MONDAY),), ()),
+    ("people's availability",
+     (("r-9", (task("r-9"),), SATURDAY), ("r-9", (task("r-9", owner="agents", **snet(SATURDAY)),), SATURDAY)), ()),
+    ("and resources",
+     (("r-1", (task("r-1"), task("r-9")), MONDAY), ("r-9", (task("r-1"), task("r-9")), MONDAY)), ()),
+)
+
+
+def spec_ready(spec: Path = SPEC) -> str:
+    """The spec's statement of ready, its item **Ready** (docs/SPEC.md section 5), its lines joined: the item's own
+    line, and each line after it that is blank or indented, up to the next item."""
+    lines = spec.read_text().splitlines()
+    first = next(n for n, line in enumerate(lines) if line.startswith("- **Ready**:"))
+    rest = list(takewhile(lambda line: not line or line.startswith(" "), lines[first + 1:]))
+    return " ".join([lines[first], *rest])
+
+
+def ready_drift(statement: str) -> list[str]:
+    """Where the spec's statement and the code's rule part: each clause the statement lacks, and each plan the code
+    finds ready, or not, against its clause."""
+    broken = []
+    for clause, ready, unready in READY_CLAUSES:
+        broken += [] if clause in statement else [f"spec: no {clause!r}"]
+        for expected, plans in ((True, ready), (False, unready)):
+            broken += [f"code: {ident} {'not ' if expected else ''}ready under {clause!r}"
+                       for ident, nodes, data_date in plans if run(*nodes, data_date=data_date).tasks[ident].ready is not expected]
+    return broken
+
+
+def test_the_spec_states_ready_as_the_code_holds_it() -> None:
+    assert ready_drift(spec_ready()) == []
+
+
+def test_a_spec_whose_ready_lacks_a_clause_is_found() -> None:
+    statement = spec_ready().replace("Waiting on a group means waiting on every task in it", "It waits on what it names")
+    assert ready_drift(statement) == ["spec: no 'Waiting on a group means waiting on every task in it'"]
 
 
 # ----- binding deadline -----
@@ -410,7 +484,7 @@ def test_the_fixture_binding_deadlines() -> None:
 
 def test_a_deadline_free_task_inherits_the_deadline_it_feeds() -> None:
     hard = Deadline(utc("2026-11-17T18:00"), DeadlineKind.HARD)
-    s = run(task("a-1"), task("a-2", deps=(("a-1", 0),), deadline=hard))
+    s = run(task("a-1"), task("a-2", after=(("a-1", 0),), deadline=hard))
     assert s.tasks["a-2"].binding_deadline == "a-2"
     assert s.tasks["a-1"].binding_deadline == "a-2"
     assert s.tasks["a-1"].critical and s.tasks["a-1"].total_float_hours is not None
@@ -420,15 +494,15 @@ def test_a_deadline_free_task_inherits_the_deadline_it_feeds() -> None:
 def test_a_binding_deadline_passes_through_a_cancelled_task() -> None:
     # a-3 runs Tue 14:00 to 22:00Z; its soft deadline Tue 18:00Z is earlier, so it binds.
     soft = Deadline(utc("2026-11-17T18:00"), DeadlineKind.SOFT)
-    s = run(task("a-1"), task("a-2", deps=(("a-1", 0),), status=Status.CANCELLED),
-            task("a-3", deps=(("a-2", 0),), deadline=soft))
+    s = run(task("a-1"), task("a-2", after=(("a-1", 0),), status=Status.CANCELLED),
+            task("a-3", after=(("a-2", 0),), deadline=soft))
     assert s.tasks["a-1"].binding_deadline == "a-3"
     assert s.tasks["a-2"].binding_deadline is None
 
 
 def test_no_deadline_binds_when_the_project_finish_is_earlier() -> None:
     late = Deadline(utc("2026-11-30T22:00"), DeadlineKind.HARD)
-    s = run(task("a-1"), task("a-2", deps=(("a-1", 0),), deadline=late))
+    s = run(task("a-1"), task("a-2", after=(("a-1", 0),), deadline=late))
     assert s.tasks["a-1"].binding_deadline is None and s.tasks["a-2"].binding_deadline is None
 
 
@@ -440,7 +514,7 @@ def test_a_deadline_equal_to_the_project_finish_binds() -> None:
 
 def test_equal_deadlines_bind_in_natural_id_order() -> None:
     same = Deadline(utc("2026-11-17T18:00"), DeadlineKind.HARD)
-    s = run(task("a-1"), task("a-10", deps=(("a-1", 0),), deadline=same), task("a-2", deps=(("a-1", 0),), deadline=same))
+    s = run(task("a-1"), task("a-10", after=(("a-1", 0),), deadline=same), task("a-2", after=(("a-1", 0),), deadline=same))
     assert s.tasks["a-1"].binding_deadline == "a-2"
 
 
@@ -448,7 +522,7 @@ def test_an_own_deadline_equal_to_a_successor_constraint_binds_in_natural_id_ord
     # a-2 runs Tue 14:00 to 22:00Z and its deadline Tue 22:00Z binds it, so a-1 must finish by Tue 14:00Z.
     # a-1's own deadline is that same instant; natural order picks a-1 over a-2, although a-2's constraint comes first.
     s = run(task("a-1", deadline=Deadline(utc("2026-11-17T14:00"), DeadlineKind.SOFT)),
-            task("a-2", deps=(("a-1", 0),), deadline=Deadline(utc("2026-11-17T22:00"), DeadlineKind.HARD)))
+            task("a-2", after=(("a-1", 0),), deadline=Deadline(utc("2026-11-17T22:00"), DeadlineKind.HARD)))
     assert s.tasks["a-2"].binding_deadline == "a-2"
     assert s.tasks["a-1"].binding_deadline == "a-1"
 
@@ -469,7 +543,7 @@ def test_the_fixture_tasks_are_held_up_by_their_latest_predecessor_through_cance
 
 def test_of_two_predecessors_the_later_holds_and_a_tie_goes_to_the_first_id() -> None:
     s = run(task("a-1", hours=4), task("a-2", hours=4, owner="agents"), task("a-3", hours=2, owner="agents"),
-            task("a-4", hours=1, deps=(("a-1", 0), ("a-3", 0))), task("a-5", hours=1, deps=(("a-1", 0), ("a-2", 0))))
+            task("a-4", hours=1, after=(("a-1", 0), ("a-3", 0))), task("a-5", hours=1, after=(("a-1", 0), ("a-2", 0))))
     assert (s.tasks["a-4"].held_up_by, s.tasks["a-5"].held_up_by) == (
         HeldUp("a-1", HoldKind.DEPENDENCY), HeldUp("a-1", HoldKind.DEPENDENCY))
 
@@ -478,13 +552,13 @@ def test_through_a_cancelled_task_the_later_of_its_predecessors_holds() -> None:
     # a-3, cancelled, follows a-1 (Monday 09:00 to 17:00) and a-2 (the agents, 09:00 to 11:00); a-4 after a-3
     # starts Tuesday 09:00, held by a-1, whose finish a-3 passes on.
     s = run(task("a-1"), task("a-2", hours=2, owner="agents"),
-            task("a-3", deps=(("a-1", 0), ("a-2", 0)), status=Status.CANCELLED), task("a-4", deps=(("a-3", 0),)))
+            task("a-3", after=(("a-1", 0), ("a-2", 0)), status=Status.CANCELLED), task("a-4", after=(("a-3", 0),)))
     assert s.tasks["a-4"].held_up_by == HeldUp("a-1", HoldKind.DEPENDENCY)
 
 
 def test_a_task_whose_predecessors_finished_before_the_data_date_is_held_up_by_none() -> None:
     done = task("a-1", status=Status.DONE, actual_start=utc("2026-11-12T14:00"), actual_finish=utc("2026-11-12T22:00"))
-    assert run(done, task("a-2", deps=(("a-1", 0),))).tasks["a-2"].held_up_by is None
+    assert run(done, task("a-2", after=(("a-1", 0),))).tasks["a-2"].held_up_by is None
 
 
 def test_lateness_is_calendar_hours_past_the_deadline_and_late_is_a_deadline_passed() -> None:
@@ -500,27 +574,25 @@ def test_a_done_task_has_no_lateness_though_it_finished_past_its_deadline() -> N
     # Lateness is of the schedule's finish; a done task's finish is its actual
     # one. The same deadline on an open task, finishing Monday 22:00Z, is 100 calendar hours past Thursday 18:00Z.
     due = Deadline(utc("2026-11-12T18:00"), DeadlineKind.HARD)
-    s = run(task("a-1", status=Status.DONE, actual_start=utc("2026-11-12T14:00"), actual_finish=utc("2026-11-12T22:00"),
-                 deadline=due), task("a-2", deadline=due))
+    s = run(task("a-1", status=Status.DONE, actual_start=utc("2026-11-12T14:00"), actual_finish=utc("2026-11-12T22:00"), deadline=due), task("a-2", deadline=due))
     assert (s.tasks["a-1"].lateness_hours, s.tasks["a-2"].lateness_hours) == (None, 100)
 
 
 def test_a_task_in_progress_is_held_up_by_a_predecessor_done_at_the_data_date() -> None:
     done = task("a-1", status=Status.DONE, actual_start=utc("2026-11-13T14:00"), actual_finish=utc("2026-11-16T14:00"))
-    started = task("a-2", deps=(("a-1", 0),), status=Status.IN_PROGRESS, remaining_hours=2,
-                   actual_start=utc("2026-11-13T15:00"))
+    started = task("a-2", after=(("a-1", 0),), status=Status.IN_PROGRESS, remaining_hours=2, actual_start=utc("2026-11-13T15:00"))
     assert run(done, started).tasks["a-2"].held_up_by == HeldUp("a-1", HoldKind.DEPENDENCY)
 
 
 def test_a_predecessor_ending_with_the_day_holds_up_the_task_starting_the_next_morning() -> None:
-    s = run(task("a-1"), task("a-2", deps=(("a-1", 0),)))
+    s = run(task("a-1"), task("a-2", after=(("a-1", 0),)))
     assert (s.tasks["a-2"].start, s.tasks["a-2"].held_up_by) == (utc("2026-11-17T14:00"),
                                                                 HeldUp("a-1", HoldKind.DEPENDENCY))
 
 
 def test_of_predecessors_finishing_together_the_first_in_natural_order_holds() -> None:
     # a-2 and a-10 both finish Monday 22:00Z; natural order puts a-2 first, plain text a-10.
-    s = run(task("a-2"), task("a-10"), task("a-11", deps=(("a-2", 0), ("a-10", 0)), owner="agents"),
+    s = run(task("a-2"), task("a-10"), task("a-11", after=(("a-2", 0), ("a-10", 0)), owner="agents"),
             avail=(availability("human", EVERY_DAY), availability("agents", EVERY_DAY)))
     assert s.tasks["a-11"].held_up_by == HeldUp("a-2", HoldKind.DEPENDENCY)
 
@@ -590,7 +662,7 @@ def test_of_two_tasks_releasing_together_the_first_id_holds_whatever_its_resourc
 
 
 def test_a_dependency_hold_names_no_resource() -> None:
-    held = run(task("a-1"), task("a-2", deps=(("a-1", 0),))).tasks["a-2"].held_up_by
+    held = run(task("a-1"), task("a-2", after=(("a-1", 0),))).tasks["a-2"].held_up_by
     assert held is not None and held.resource is None
 
 
@@ -609,8 +681,7 @@ def test_segments_are_the_runs_of_working_time_across_a_weekend_and_a_fixed_bloc
 
 def test_a_task_in_progress_has_segments_from_its_resume_and_closed_work_has_none() -> None:
     s = run(task("a-1", hours=8, status=Status.IN_PROGRESS, remaining_hours=4, actual_start=utc("2026-11-13T14:00")),
-            task("a-2", hours=0, deps=(("a-1", 0),)), task("a-3", status=Status.DONE, actual_start=utc("2026-11-12T14:00"),
-                                                       actual_finish=utc("2026-11-12T22:00")),
+            task("a-2", hours=0, after=(("a-1", 0),)), task("a-3", status=Status.DONE, actual_start=utc("2026-11-12T14:00"), actual_finish=utc("2026-11-12T22:00")),
             task("a-4", status=Status.CANCELLED), group("a-5"), task("a-6", hours=1, parent="a-5"))
     assert s.tasks["a-1"].start == utc("2026-11-13T14:00")
     assert s.tasks["a-1"].segments == ((utc("2026-11-16T14:00"), utc("2026-11-16T18:00")),)
@@ -618,15 +689,14 @@ def test_a_task_in_progress_has_segments_from_its_resume_and_closed_work_has_non
 
 
 def test_today_holds_the_tasks_working_on_the_data_dates_day_in_start_order() -> None:
-    s = run(task("a-1", hours=4), task("a-2", hours=2, owner="agents"), task("a-3", deps=(("a-1", 0),)),
+    s = run(task("a-1", hours=4), task("a-2", hours=2, owner="agents"), task("a-3", after=(("a-1", 0),)),
             task("a-4", hours=1, owner="agents", start_no_earlier_than=utc("2026-11-17T14:00")),
-            task("a-5", hours=0, deps=(("a-2", 0),)), task("a-6", hours=1, owner="agents",
-                                                          start_no_earlier_than=utc("2026-11-16T15:00")))
+            task("a-5", hours=0, after=(("a-2", 0),)), task("a-6", hours=1, owner="agents", start_no_earlier_than=utc("2026-11-16T15:00")))
     assert s.today == ("a-1", "a-2", "a-6", "a-3")
 
 
 def test_today_is_the_humans_day_in_his_time_zone() -> None:
-    nights = Availability("agents", "America/New_York", tuple((TimeRange(time(0), time(23, 45)),) for _ in range(7)))
+    nights = Availability("agents", NY.key, AROUND_THE_CLOCK)
     s = run(task("a-1", hours=1, owner="agents", start_no_earlier_than=utc("2026-11-17T04:00")),
             task("a-2", hours=1, owner="agents", start_no_earlier_than=utc("2026-11-17T05:00")),
             avail=(availability("human"), nights))
@@ -685,8 +755,8 @@ def test_the_day_and_the_weeks_are_the_humans_in_a_zone_other_than_new_york() ->
               FixedBlock("monday in tokyo", utc("2026-11-15T15:00"), utc("2026-11-15T16:00")),
               FixedBlock("sunday night in tokyo", utc("2026-11-22T14:00"), utc("2026-11-22T15:00")),
               FixedBlock("the next monday in tokyo", utc("2026-11-22T15:00"), utc("2026-11-22T16:00")))
-    the_human = Availability("human", "Asia/Tokyo", tuple((TimeRange(time(9), time(17)),) for _ in range(7)), fixed_blocks=blocks)
-    agents = Availability("agents", "UTC", tuple((TimeRange(time(0), time(23, 45)),) for _ in range(7)))
+    the_human = Availability("human", "Asia/Tokyo", EVERY_DAY, fixed_blocks=blocks)
+    agents = Availability("agents", "UTC", AROUND_THE_CLOCK)
     s = CpmScheduler().schedule(
         _state(task("a-1", hours=1, owner="agents", start_no_earlier_than=utc("2026-11-17T06:00")),
                task("a-2", hours=2, owner="agents", start_no_earlier_than=utc("2026-11-17T14:00")),
@@ -705,11 +775,11 @@ def test_availability_is_each_roles_runs_of_working_time_over_the_schedules_week
     # on Tuesday 11:00 to 12:00. The agents work every hour of every day in UTC, so the weeks cut their
     # first run at Monday 05:00Z and their last at Monday 30 November 05:00Z.
     meeting = FixedBlock("meeting", utc("2026-11-24T16:00"), utc("2026-11-24T17:00"))
-    the_human = Availability("human", "America/New_York", WEEKDAYS, fixed_blocks=(meeting,),
+    the_human = Availability("human", NY.key, WEEKDAYS, fixed_blocks=(meeting,),
                        exceptions=(AvailabilityException(datetime(2026, 11, 27).date(), (TimeRange(time(9), time(12)),)),))
-    agents = Availability("agents", "UTC", tuple((TimeRange(time(0), time(23, 45)),) for _ in range(7)), holidays=None)
+    agents = Availability("agents", "UTC", AROUND_THE_CLOCK, holidays=None)
     s = CpmScheduler().schedule(_state(task("a-1", hours=1), avail=(the_human, agents)), utc("2026-11-24T14:00"),
-                                {"America/New_York": NY, "UTC": ZoneInfo("UTC")})
+                                {**ZONES, "UTC": ZoneInfo("UTC")})
     by = {r: [(i.start, i.end) for i in s.availability if i.resource == r] for r in ("human", "agents")}
     assert by["human"] == [(utc("2026-11-23T14:00"), utc("2026-11-23T22:00")),
                            (utc("2026-11-24T14:00"), utc("2026-11-24T16:00")),

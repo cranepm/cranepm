@@ -7,8 +7,11 @@ the test.
 
 import copy
 import sqlite3
+import subprocess
+import threading
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 from cranepm.cli.datahome import read_data_home
 from cranepm.cli.inputs import InputError, state_from_mapping
@@ -16,10 +19,13 @@ import pytest
 
 from cranepm.domain.model import Baseline, BaselineDates, Category, DomainError, State, TaskType
 from cranepm.store.repository import Repository
-from cranepm.store.sqlite import SCHEMA, SqliteRepository
-from scratch_governance import fixture_home, scratch_governance
+from cranepm.store.sqlite import SCHEMA, TABLES, SqliteRepository
+from cranepm.cli.inputs import WEEKDAYS
+from cranepm.cli.scheduling import scheduled
+from conftest import cranepm_program, as_program
+from datahome_builder import FIXTURE_HOME, group_record, project_record, task_record, write_data_home
+from scratch_governance import scratch_governance
 
-FIXTURE_HOME = fixture_home()
 
 # The input fields each table may hold, plus the keys that link rows.
 INPUT_FIELDS: dict[str, set[str]] = {
@@ -30,7 +36,7 @@ INPUT_FIELDS: dict[str, set[str]] = {
     "exception_ranges": {"resource_id", "day", "range_start", "range_end"},
     "fixed_blocks": {"resource_id", "title", "block_start", "block_end", "rrule"},
     "projects": {"id", "title", "goal", "category", "archived", "purpose", "intent", "objectives", "scope_in",
-                 "scope_open", "governance_path", "parent", "places"},
+                 "scope_open", "governance_path", "parent", "places", "on_this_machine"},
     "tasks": {
         "id", "parent", "title", "purpose", "acceptance_criteria", "type", "status", "owner",
         "hours", "remaining_hours", "deadline_at", "deadline_kind", "start_no_earlier_than", "attended",
@@ -90,32 +96,27 @@ RICH_INPUTS = {
              "timezone": "America/New_York", "holidays": "us-federal",
              "weekly": {"mon": [["09:00", "12:00"], ["13:00", "17:00"]], "wed": [["09:00", "17:00"]]},
              "exceptions": [{"day": date(2026, 12, 24), "ranges": []},
-                            {"day": date(2026, 12, 28), "ranges": [["10:00", "12:00"]]}],
+                            {"day": date(2026, 12, 28), "ranges": [["10:00", "12:00"], ["20:00", "24:00"]]}],
              "fixed_blocks": [{"title": "Dojo", "start": _utc("2026-11-18T23:00:00+00:00"),
                                "end": _utc("2026-11-19T01:00:00+00:00"),
                                "rrule": "FREQ=WEEKLY;BYDAY=WE"}],
          }},
         {"id": "agents", "name": "Agents", "kind": "renewable", "unit": "hours", "capacity": 5,
-         "availability": {"timezone": "America/New_York", "holidays": "none", "weekly": {"mon": [["09:00", "17:00"]]}}},
+         "availability": {"timezone": "America/New_York", "holidays": "none", "weekly": {"mon": [["00:00", "24:00"]]}}},
         {"id": "claude", "name": "Claude usage", "kind": "budget", "unit": "dollars", "capacity": 200},
     ],
     "nodes": [
-        {"id": "aa000000", "kind": "project", "title": "A", "category": "research",
-         "governance": scratch_governance("aa", [("why", "Why A.")], [("small-steps", "Small steps.")],
-                                          [("it-loads", "It loads.", "cranepm load passes.")])},
-        {"id": "zz000000", "kind": "project", "title": "Z", "governance": scratch_governance("zz", [("why", "Why Z.")]),
-         "category": "admin", "archived": True, "parent": "aa000000"},
-        {"id": "aa000001", "kind": "task", "parent": "aa000000", "serves": ["it-loads"], "title": "One", "purpose": "P",
-         "acceptance_criteria": "C", "type": "code", "status": "not_started", "owner": "agents", "hours": 2.25,
-         "usage": {"claude": 3.5}, "attended": True, "deadline": {"at": "2026-11-20T22:00:00Z", "kind": "soft"}},
-        {"id": "zz000001", "kind": "task", "parent": "zz000000", "title": "Old", "purpose": "P", "acceptance_criteria": "C",
-         "type": "admin", "status": "done", "owner": "human", "hours": 1, "archived": True,
-         "actual_start": "2026-11-02T14:00:00Z", "actual_finish": "2026-11-02T15:00:00Z"},
-        {"id": "aa000003", "kind": "group", "parent": "aa000000", "title": "Group", "purpose": "P"},
-        {"id": "aa000004", "kind": "group", "parent": "aa000003", "title": "Archived group", "archived": True},
-        {"id": "aa000002", "kind": "task", "parent": "aa000003", "serves": ["it-loads"], "title": "Two", "purpose": "P",
-         "acceptance_criteria": "C", "type": "code", "status": "not_started", "owner": "human", "hours": 1,
-         "dependencies": [{"predecessor": "aa000001", "lag_hours": 0.5}, {"predecessor": "zz000001"}]},
+        project_record("aa000000", "A", governance=scratch_governance(
+            "aa", [("why", "Why A.")], [("small-steps", "Small steps.")], [("it-loads", "It loads.", "cranepm load passes.")])),
+        project_record("zz000000", "Z", "aa000000", category="admin", archived=True),
+        task_record("aa000001", "aa000000", "it-loads", title="One", owner="agents", hours=2.25, usage={"claude": 3.5},
+                    attended=True, deadline={"at": "2026-11-20T22:00:00Z", "kind": "soft"}),
+        task_record("zz000001", "zz000000", title="Old", type="admin", status="done", hours=1, archived=True,
+                    actual_start="2026-11-02T14:00:00Z", actual_finish="2026-11-02T15:00:00Z"),
+        group_record("aa000003", "Group", "aa000000", purpose="P"),
+        group_record("aa000004", "Archived group", "aa000003", archived=True),
+        task_record("aa000002", "aa000003", "it-loads", title="Two", hours=1,
+                    dependencies=[{"predecessor": "aa000001", "lag_hours": 0.5}, {"predecessor": "zz000001"}]),
     ],
 }
 
@@ -270,3 +271,103 @@ def test_an_at_risk_threshold_that_is_not_a_non_negative_number_fails_the_load(h
     with pytest.raises(InputError) as caught:
         state_from_mapping({**RICH_INPUTS, "health": health})
     assert message in str(caught.value)
+
+
+# ----- a range to the day's end, 24:00 -----
+
+def _agents_around_the_clock(end: str) -> dict[str, object]:
+    """RICH_INPUTS with the agents working 00:00 to `end` each day and one two-hour task of theirs."""
+    inputs = copy.deepcopy(RICH_INPUTS)
+    agents = next(r for r in inputs["resources"] if r["id"] == "agents")  # type: ignore[union-attr,index]
+    agents["availability"]["weekly"] = {day: [["00:00", end]] for day in WEEKDAYS}  # type: ignore[index]
+    task = {k: v for k, v in inputs["nodes"][2].items() if k != "deadline"}  # type: ignore[index,union-attr]
+    inputs["nodes"] = [inputs["nodes"][0], {**task, "hours": 2, "attended": False}]  # type: ignore[index]
+    return inputs
+
+
+def test_agents_working_00_00_to_24_00_work_across_midnight_with_no_gap() -> None:
+    # Sunday 22 November 23:00 in New York is 04:00Z on Monday: two hours run to Monday 01:00, one segment.
+    schedule = scheduled(state_from_mapping(_agents_around_the_clock("24:00")), _utc("2026-11-23T04:00:00+00:00"))
+    assert schedule.tasks["aa000001"].segments == ((_utc("2026-11-23T04:00:00+00:00"), _utc("2026-11-23T06:00:00+00:00")),)
+
+
+def test_control_agents_working_00_00_to_23_45_lose_the_quarter_before_midnight() -> None:
+    schedule = scheduled(state_from_mapping(_agents_around_the_clock("23:45")), _utc("2026-11-23T04:00:00+00:00"))
+    assert schedule.tasks["aa000001"].finish == _utc("2026-11-23T06:15:00+00:00")
+
+
+@pytest.mark.parametrize("pair, message", [
+    (["24:00", "24:00"], "agents availability weekly mon: a time range cannot start at 24:00, the day's end"),
+    (["24:00", "01:00"], "agents availability weekly mon: a time range cannot start at 24:00, the day's end"),
+    (["09:00", "00:00"], "agents availability weekly mon: a time range ends at 00:00, the day's start; the day's end is 24:00"),
+    (["00:00", "00:00"], "agents availability weekly mon: a time range ends at 00:00, the day's start"),
+    (["22:00", "24:15"], "agents availability weekly mon: 24:15 lies past the day's end, 24:00"),
+])
+def test_24_00_only_ends_a_range_and_00_00_ends_none(pair: list[str], message: str) -> None:
+    inputs = copy.deepcopy(RICH_INPUTS)
+    agents = next(r for r in inputs["resources"] if r["id"] == "agents")  # type: ignore[union-attr,index]
+    agents["availability"]["weekly"] = {"mon": [pair]}  # type: ignore[index]
+    with pytest.raises(InputError) as caught:
+        state_from_mapping(inputs)
+    assert message in str(caught.value)
+
+
+def test_a_rebuild_that_another_rebuild_runs_inside_still_lands_and_so_does_the_other(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two rebuilds of one store at once, as two commands that each find it older than its inputs run them: the
+    second starts while the first is between dropping TABLES[0] and TABLES[1]. Rebuilt in steps that each commit
+    alone, the first then dropped the tables the second had just filled but TABLES[0], which it had already
+    dropped, so its insert into it collided with the second's rows: UNIQUE constraint failed: resources.id, as
+    cranepm brief once failed. Rebuilt in one transaction, the second waits for the first, and both land."""
+    path = tmp_path / "store.db"
+    first, second = read_data_home(FIXTURE_HOME), state_from_mapping(RICH_INPUTS)
+    SqliteRepository(path).replace_state(first)
+    between = f"DROP TABLE IF EXISTS {TABLES[1]}"
+    errors: list[BaseException] = []
+    other: list[threading.Thread] = []
+    connect = sqlite3.connect
+
+    def the_second_rebuild() -> None:
+        try:
+            SqliteRepository(path).replace_state(second)
+        except BaseException as error:  # the test reads it from the main thread
+            errors.append(error)
+
+    def traced(statement: str) -> None:
+        if between in statement and threading.current_thread() is threading.main_thread() and not other:
+            other.append(threading.Thread(target=the_second_rebuild))
+            other[0].start()
+            other[0].join(timeout=1)  # done at once where nothing holds it back; held back, it waits for the first
+
+    def connect_traced(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        connection = connect(*args, **kwargs)
+        connection.set_trace_callback(traced)
+        return connection
+
+    monkeypatch.setattr(sqlite3, "connect", connect_traced)
+    SqliteRepository(path).replace_state(first)
+    assert other, f"no rebuild ran {between!r}"
+    other[0].join(timeout=30)
+    assert not other[0].is_alive() and errors == []
+    assert SqliteRepository(path).load_state() == second
+
+
+@as_program  # the subject is two commands rebuilding one store at once
+def test_two_loads_into_one_store_started_at_once_both_answer(tmp_path: Path) -> None:
+    home, path = write_data_home(tmp_path / "data"), tmp_path / "store.db"
+    started = [subprocess.Popen([*cranepm_program(), "load", "--data-home", str(home), "--db", str(path)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(4)]
+    for process in started:
+        _, err = process.communicate(timeout=60)
+        assert process.returncode == 0, err
+    assert SqliteRepository(path).load_state() == read_data_home(home)
+
+
+def test_a_rebuild_that_fails_keeps_the_store_as_it_was(tmp_path: Path) -> None:
+    repository = SqliteRepository(tmp_path / "store.db")
+    fixture = read_data_home(FIXTURE_HOME)
+    repository.replace_state(fixture)
+    twice: tuple[tuple[str, int | None, int | None], ...] = (("nodes.jsonl", 1, 1), ("nodes.jsonl", 1, 1))
+    with pytest.raises(sqlite3.IntegrityError, match="inputs_read.path"):
+        repository.replace_state(state_from_mapping(RICH_INPUTS), reads=twice)
+    assert repository.load_state() == fixture

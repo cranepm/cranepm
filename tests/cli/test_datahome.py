@@ -4,37 +4,30 @@ Expected values are written by hand from contract/fixtures/minimal.json and its 
 never from the command's own output. Each check has a planted error that makes it fail.
 """
 
-import subprocess
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 from cranepm import TECHNICAL_NAME
-from cranepm.cli.datahome import (DATA_KEY, OLD_KEYS, SOURCE_ROOT, WORKSPACE_KEY, new_id, read_data_home,
+from cranepm.cli.datahome import (DATA_KEY, SOURCE_ROOT, WORKSPACE_KEY, new_id, read_data_home,
                                   settings_path)
 from cranepm.cli.find import find
 from cranepm.cli.inputs import CODE_ALPHABET, InputError
 from cranepm.cli.scheduling import scheduled
 from conftest import scratch_workspace_line
-from datahome_builder import FIXTURE_HOME, commit_all, extend_governance, git, records, update_node, write_data_home, write_records
+from datahome_builder import committed_data_home, extend_governance, FIXTURE_HOME, records, update_node, write_data_home, write_records
+from scratch_git import commit_all, git
 from scratch_governance import PAPER, TALK
+from conftest import cli
 
-ROOT = Path(__file__).resolve().parents[2]
 DATA_DATE = "2026-11-16T14:00:00Z"
 FIXTURE_DATE = datetime(2026, 11, 16, 14, tzinfo=timezone.utc)
 
 
-def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)],
-                          capture_output=True, text=True, cwd=ROOT)
-
-
 @pytest.fixture()
 def home(tmp_path: Path) -> Path:
-    built = write_data_home(tmp_path / "data")
-    commit_all(built, "fixture as a data home")
+    built = committed_data_home(tmp_path / "data")
     return built
 
 
@@ -274,36 +267,6 @@ def test_with_no_workspace_the_places_check_searches_nothing_and_says_where_to_s
     assert [l for l in loaded.stderr.splitlines() if l.startswith(f"{TECHNICAL_NAME}: places:")] == [
         f"{TECHNICAL_NAME}: places: no workspace is set, so no place was checked; set {WORKSPACE_KEY}, the folder "
         "places are recorded relative to, in the settings"]
-
-
-# Settings written before the keys were renamed: read as the same settings, each old key warned of.
-
-def test_a_settings_file_with_the_old_keys_finds_the_data_home_and_names_each_new_key(home: Path, tmp_path: Path) -> None:
-    old_name = {new: old for old, new in OLD_KEYS.items()}
-    settings_path().write_text(f'{old_name[DATA_KEY]} = "{home}"\n{old_name[WORKSPACE_KEY]} = "{tmp_path}"\n')
-    loaded = cli("load", "--db", tmp_path / "s.db")
-    assert loaded.returncode == 0, loaded.stderr
-    assert "loaded " in loaded.stdout
-    warned = [l for l in loaded.stderr.splitlines() if "is now named" in l]
-    assert warned == [f"{TECHNICAL_NAME}: warning: {settings_path()}: the setting {old} is now named {new}; rename it there"
-                      for old, new in sorted(OLD_KEYS.items())]
-    from cranepm.cli.datahome import read_settings
-    assert (read_settings().data_home, read_settings().workspace) == (home, tmp_path)
-
-
-def test_the_new_keys_carry_no_warning(home: Path, tmp_path: Path) -> None:
-    settings_path().write_text(f'{DATA_KEY} = "{home}"\n{WORKSPACE_KEY} = "{tmp_path}"\n')
-    loaded = cli("load", "--db", tmp_path / "s.db")
-    assert loaded.returncode == 0, loaded.stderr
-    assert "warning" not in loaded.stderr
-
-
-@pytest.mark.parametrize("old", sorted(OLD_KEYS))
-def test_a_key_set_under_both_names_is_refused(old: str, tmp_path: Path) -> None:
-    from cranepm.cli.datahome import read_settings
-    settings_path().write_text(f'{old} = "{tmp_path / "a"}"\n{OLD_KEYS[old]} = "{tmp_path / "b"}"\n')
-    with pytest.raises(InputError, match=f"{old} is the old name of {OLD_KEYS[old]}, set both"):
-        read_settings()
 
 
 def test_the_zone_falls_back_to_tz_then_to_the_local_time_link_then_to_utc(

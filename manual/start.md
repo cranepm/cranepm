@@ -13,7 +13,7 @@ claude plugin marketplace add cranepm/cranepm
 claude plugin install cranepm@cranepm
 ```
 
-Another agent tool works as well, as [From an agent](#from-an-agent) shows.
+Another agent tool works as well, as [From an agent](#from-an-agent) shows, without the plugin's guard, shell hold or dispatch.
 
 ## Set up your machine
 
@@ -122,7 +122,8 @@ The marker and `AGENTS.md` are there when the data home lies in the projects fol
 default; a data home elsewhere has neither, and the root has no place yet. The root's category is the
 kind of work it is, from those `user.toml` registers (see [Configure](configure.md#categories-and-task-types)).
 The data home's first commit holds all of it. The working hours in `user.toml` are defaults, Monday
-to Friday 09:00 to 17:00 for you and every day for the agents: change them there. Your name in it is
+to Friday 09:00 to 17:00 for you and every day for the agents, with US federal holidays for you, none for
+the agents, and the agents' capacity of 5 at once: change them there. Your name in it is
 the one git commits under. The root's `GOVERNANCE.md` is recorded by a path relative to the data home,
 so every clone of the data home finds it.
 
@@ -154,6 +155,19 @@ A data home whose root names its `GOVERNANCE.md` by a path under the home folder
 by an earlier CranePM does, finds it only in the place it was made; init then names the one
 `cranepm edit` that points to it relative to the data home, which every clone, the first one too,
 reads alike once you push it.
+
+Each project's governance is recorded relative to the projects folder, as its places are, such as
+`workspace:code/thesis/GOVERNANCE.md`, so a machine whose projects folder lies elsewhere finds it
+there. A data home made by an earlier CranePM names them by paths under the home folder; run
+`cranepm fmt` once on a machine where it loads, and push, and every machine reads them alike, and
+goes on reading them after you move the projects folder and set `workspace` to where it now lies.
+
+A machine need not hold every project's repository. Where the folder a project's governance is recorded
+in is absent from the projects folder, and no place in it is marked as the project's, `cranepm load` says
+the project is not on this machine: its tasks still load from your data home and show in every view,
+health and what-if, and only its governance is unread, so its goal is left out until you clone the
+repository there. A repository you moved within the projects folder is no such project: its marker is
+found where it lies now, and load stops naming the `cranepm onboard` that records the new place.
 
 ## Agents' permission
 
@@ -213,8 +227,13 @@ optional, and go into the trace, not the file. `scope` is optional too: it becom
 `--answers` takes the JSON itself or a file holding it.
 To revise a project's `GOVERNANCE.md`, the answers hold the whole file as it is to read after, and
 `cranepm governance <folder> --revise --answers <answers>` checks them: it keeps every slug that stays,
-refuses one an earlier revision retired, and with `--settled` commits the file with the trace of each
-statement new, changed or retired, and the note `--note-file` names.
+refuses one an earlier revision retired unless it comes back as the statement it was, and with
+`--settled` commits the file with the trace of each statement new, changed or retired, and the note
+`--note-file` names. An open task serving an objective the revision retires is named, and the answers'
+`serves`, `{"<task id>": ["<objective>", ...]}`, gives it the objectives it serves now, re-pointed in
+your data home with the revision; done and cancelled tasks keep what they served. Run with no answers,
+the command names the open tasks serving objectives the file as it stands no longer holds, after a hand
+edit, a revert or a pull, and answers holding `serves` alone re-point them.
 `cranepm governance <folder> --answers <answers>` writes a project's `GOVERNANCE.md` from it, and
 `cranepm init --answers <answers>` the root's, making the data home your settings name. For init the answers
 may also hold `human`, `timezone`, `workspace` and `category`, each defaulting to your settings and to

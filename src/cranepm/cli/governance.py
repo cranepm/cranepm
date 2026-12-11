@@ -5,7 +5,7 @@ The parse rule, one for every file:
   `## Scope` (case-insensitive). Other headings and their text are ignored, and so are
   HTML comments.
 - Purpose, Intent and Objectives are lists of statements, one item each, named by a
-  statement slug: `- intent-carries. text`, or for an objective
+  statement slug: `- user-intent-carries. text`, or for an objective
   `- dates-hold. text. Check: how to tell it holds` (the Check part is optional). The
   slug is everything after the bullet up to the first `. `, so a bullet line holding a
   `. ` starts a new item; any other line continues the item before it. Slugs are
@@ -18,30 +18,50 @@ The parse rule, one for every file:
   error.
 
 Any other shape fails with a message naming the file.
+
+A project whose pointer names a GOVERNANCE.md in the workspace, in a folder absent from this machine
+(`folder_absent`), a repository it never cloned, is not on this machine unless a marker elsewhere in the
+workspace names it (cranepm/cli/nodes.py, domain_nodes): its governance is left unread, and the rest of
+the project loads from the data home. A GOVERNANCE.md missing from a folder that is here is an error naming it.
 """
 
 import re
 from pathlib import Path
 from typing import Any
 
+from cranepm.cli.datahome import WORKSPACE_KEY, read_settings
 from cranepm.cli.inputs import InputError, short
-from cranepm.cli.reads import read_text
+from cranepm.cli.reads import is_folder, read_text
 from cranepm.domain.model import ID_PATTERN, Statement
 
 REQUIRED = ("purpose", "intent", "objectives")  # a project exists only with all three
+NOT_ON_THIS_MACHINE = "not on this machine"  # how CranePM marks a project whose governance folder is absent
 SECTIONS = (*REQUIRED, "scope")
 OPEN_QUESTIONS = "open questions"  # the one subsection of Scope
 ITEM = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+(.*)$")
 STATEMENT = re.compile(r"^\s*[-*]\s+(.+?)\.\s+(.*)$")
 CHECK = re.compile(r"^(.*?)\.?\s+Check:\s*(.*)$")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+WORKSPACE_PREFIX = f"{WORKSPACE_KEY}:"  # a pointer relative to the workspace starts with it
 
 
-def governance_path(text: Any, where: str, home: Path | None = None) -> Path:
-    """The pointer's path: absolute, starting with `~` for the home folder, or relative to the data home
-    `home`, so a GOVERNANCE.md in the data home is found wherever a clone of it lies."""
+def governance_path(text: Any, where: str, home: Path | None = None, workspace: Path | None = None) -> Path:
+    """The pointer's path, in one of its forms (`pointer_text` writes them): relative to the data home `home`, so a
+    GOVERNANCE.md in the data home is found wherever a clone of it lies; after WORKSPACE_PREFIX, relative to the
+    workspace, `workspace` or else the setting, so a project's GOVERNANCE.md is found wherever the workspace lies
+    on each machine, as its places are; or absolute, or starting with `~` for the home folder."""
     if not isinstance(text, str) or not text:
         raise InputError(f"{where}: governance must be the path to a GOVERNANCE.md")
+    if text.startswith(WORKSPACE_PREFIX):
+        within = text.removeprefix(WORKSPACE_PREFIX)
+        if not within or within.startswith(("/", "~")):
+            raise InputError(f"{where}: governance path {text!r} names no path within the workspace after "
+                             f"{WORKSPACE_PREFIX}, such as {WORKSPACE_PREFIX}code/demo/GOVERNANCE.md")
+        folder = workspace if workspace is not None else read_settings().workspace
+        if folder is None:
+            raise InputError(f"{where}: governance path {text!r} is relative to the workspace, and no workspace is set; "
+                             f"set {WORKSPACE_KEY}, the folder places are recorded relative to, in the settings")
+        return folder.expanduser() / within
     if text.startswith("~") or text.startswith("/"):
         return Path(text).expanduser()
     if home is None:
@@ -50,12 +70,44 @@ def governance_path(text: Any, where: str, home: Path | None = None) -> Path:
     return home / text
 
 
-def read_governance_file(path: Path, where: str) -> dict[str, Any]:
+def pointer_text(governance: Path, data_home: Path, workspace: Path | None) -> str:
+    """The pointer to `governance` as the project's node records it, the form that holds on every machine:
+    relative to the data home when it lies there, so every clone of the data home finds it wherever the clone
+    lies; else, when it lies in the workspace, relative to the workspace after WORKSPACE_PREFIX, so it is found
+    wherever the workspace lies, as the project's places are; else under the home folder it starts with ~."""
+    governance = governance.expanduser().resolve()
+    if governance.is_relative_to(data_home.resolve()):
+        return governance.relative_to(data_home.resolve()).as_posix()
+    if workspace is not None and governance.is_relative_to(workspace.expanduser().resolve()):
+        return WORKSPACE_PREFIX + governance.relative_to(workspace.expanduser().resolve()).as_posix()
+    home = Path.home().resolve()
+    return f"~/{governance.relative_to(home).as_posix()}" if governance.is_relative_to(home) else str(governance)
+
+
+def recorded_pointer(text: str, data_home: Path, workspace: Path | None) -> str:
+    """The pointer `text` as it is recorded (`pointer_text`): one that names a GOVERNANCE.md in the data home or
+    the workspace by a path of the home folder or the disk is moved to the form relative to it; every other is
+    kept as written."""
+    if not text.startswith(("~", "/")):
+        return text
+    moved = pointer_text(Path(text), data_home, workspace)
+    return text if moved.startswith(("~", "/")) else moved
+
+
+def folder_absent(text: str, path: Path) -> bool:
+    """Whether the pointer `text`, resolved to `path`, names a GOVERNANCE.md in the workspace whose folder is absent
+    from this machine; the folder's absence is recorded, so its making, a clone arriving, rebuilds the store. A
+    pointer in another form never names an absent repository: the data home's is here, and a `~` or absolute one
+    is an old form `cranepm fmt` records relative to the workspace."""
+    return text.startswith(WORKSPACE_PREFIX) and not path.is_file() and not is_folder(path.parent)
+
+
+def read_governance_file(path: Path, where: str, text: str | None = None) -> dict[str, Any]:
     """The project fields a GOVERNANCE.md gives: purpose, intent, objectives (each holding a statement) and the
-    two scope lists."""
-    if not path.is_file():
+    two scope lists; `text`, when given, is read as the file's, the text a writer is about to write there."""
+    if text is None and not path.is_file():
         raise InputError(f"{where}: governance file {short(path)} not found")
-    sections = _sections(read_text(path))
+    sections = _sections(read_text(path) if text is None else text)
     fields: dict[str, Any] = {
         name: _statements(sections.get(name, []), name == "objectives", path, where, f"## {name.title()}")
         for name in REQUIRED

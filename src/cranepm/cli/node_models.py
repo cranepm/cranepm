@@ -30,7 +30,7 @@ class Project(BaseModel):
     governance: Annotated[
         str,
         Field(
-            description="The pointer to the project's GOVERNANCE.md, in one of its places: an absolute path, one starting with ~, or one relative to the data home, which every clone of the data home reads wherever it lies.",
+            description="The pointer to the project's GOVERNANCE.md, in one of its places: one relative to the data home, which every clone of the data home reads wherever it lies; one after workspace:, relative to the workspace as places are, which each machine reads wherever its workspace lies; or an absolute path, or one starting with ~.",
             min_length=1,
         ),
     ]

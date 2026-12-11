@@ -1,17 +1,19 @@
 """The lockups' wordmark is the outline brand/wordmark.py makes from its face: a rerun changes no file, so
 each lockup's lettering is FACE's, and a change of face is FACE and `make brand`."""
 
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from scratch_copy import repository_copy
+from session_machine import REPO_ROOT
+
 pytest.importorskip("uharfbuzz", reason="the wordmark script needs uharfbuzz, in the dev extra (`make env`)")
 pytest.importorskip("brotli", reason="fontTools reads woff2 with brotli, in the dev extra (`make env`)")
 
-BRAND = Path(__file__).resolve().parents[1] / "brand"
+BRAND = REPO_ROOT / "brand"
 
 
 def check(root: Path) -> subprocess.CompletedProcess[str]:
@@ -25,9 +27,7 @@ def test_a_rerun_changes_no_lockup() -> None:
 
 
 def test_planted_a_lockup_off_its_outline_is_caught(tmp_path: Path) -> None:
-    for folder in ("svg", "fonts"):
-        shutil.copytree(BRAND / folder, tmp_path / folder)
-    shutil.copy(BRAND / "README.md", tmp_path / "README.md")
+    repository_copy(tmp_path, ("svg", "fonts", "README.md"), root=BRAND)
     assert check(tmp_path).returncode == 0  # the copy agrees before the plant
     lockup = tmp_path / "svg" / "horizontal-light.svg"
     lockup.write_text(lockup.read_text().replace('translate(280 190)', 'translate(281 190)'))

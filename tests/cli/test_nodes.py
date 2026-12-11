@@ -15,8 +15,10 @@ from cranepm.cli.datahome import read_data_home
 from cranepm.cli.inputs import InputError
 from cranepm.cli.nodes import canonical_text, parse
 from cranepm.domain.model import Status
-from datahome_builder import FIXTURE_HOME, records, write_data_home
-from scratch_governance import PAPER, ROOT, TALK, scratch_governance
+from datahome_builder import FIXTURE_HOME, project_record, records, task_record, write_data_home
+from scratch_governance import FIXTURE_ROOT, PAPER, TALK
+from conftest import cli
+from repository_files import NODE_SCHEMA
 
 USER = """
 [[categories]]
@@ -36,10 +38,8 @@ timezone = "America/New_York"
 weekly = { mon = [["09:00", "17:00"]] }
 """
 
-PROJECT = {"id": "aa000000", "kind": "project", "title": "A", "governance": scratch_governance("aa", [("why", "Why A.")]),
-           "category": "research"}
-TASK = {"id": "aa000001", "kind": "task", "title": "One", "parent": "aa000000", "serves": ["it-holds"], "purpose": "P",
-        "acceptance_criteria": "C", "type": "code", "owner": "human", "hours": 2, "status": "not_started"}
+PROJECT = project_record("aa000000", "A")
+TASK = task_record("aa000001", "aa000000", "it-holds", title="One")
 
 
 def load(tmp_path: Path, *nodes: dict[str, Any], user: str = USER, text: str | None = None):  # type: ignore[no-untyped-def]
@@ -52,8 +52,8 @@ def load(tmp_path: Path, *nodes: dict[str, Any], user: str = USER, text: str | N
 
 def test_the_fixture_data_home_loads() -> None:
     state = read_data_home(FIXTURE_HOME)
-    assert [p.id for p in state.projects] == [PAPER, TALK, ROOT]
-    assert {p.id: p.parent for p in state.projects} == {PAPER: ROOT, TALK: ROOT, ROOT: None}
+    assert [p.id for p in state.projects] == [PAPER, TALK, FIXTURE_ROOT]
+    assert {p.id: p.parent for p in state.projects} == {PAPER: FIXTURE_ROOT, TALK: FIXTURE_ROOT, FIXTURE_ROOT: None}
     assert [g.id for g in state.groups] == ["hnc9x8q1"] and len(state.tasks) == 13
     by_id = {t.id: t for t in state.tasks}
     assert by_id["j8x8j1cf"].status is Status.IN_PROGRESS
@@ -141,9 +141,8 @@ def test_the_fixture_is_in_its_canonical_form() -> None:
 
 
 def test_the_canonical_form_sorts_orders_and_drops_defaults() -> None:
-    raw = {"status": "not_started", "hours": 2.0, "id": "aa000001", "kind": "task", "title": "One", "parent": "aa000000",
-           "purpose": "P", "acceptance_criteria": "C", "type": "code", "owner": "human", "attended": False,
-           "serves": [], "dependencies": [{"lag_hours": 0, "predecessor": "aa000002"}]}
+    raw = dict(reversed({**TASK, "hours": 2.0, "attended": False, "serves": [],  # out of order, defaults written out
+                         "dependencies": [{"lag_hours": 0, "predecessor": "aa000002"}]}.items()))
     assert canonical_text([raw, PROJECT]).splitlines() == [
         json.dumps(PROJECT, ensure_ascii=False),
         '{"id": "aa000001", "kind": "task", "title": "One", "parent": "aa000000", "purpose": "P", '
@@ -161,10 +160,10 @@ def test_plant_a_line_out_of_its_canonical_form_differs(tmp_path: Path) -> None:
 
 # The domain's kinds carry the node schema's fields.
 
-SCHEMA = json.loads((Path(__file__).resolve().parents[2] / "contract" / "nodes.schema.json").read_text())
-# A project's governance is read from its GOVERNANCE.md: the domain holds the pointer's path and what it read.
+# A project's governance is read from its GOVERNANCE.md: the domain holds the pointer's path, what it read, and
+# whether the folder it lies in is on this machine.
 PROJECT_READ = {"governance": "governance_path"}
-PROJECT_FROM_GOVERNANCE = {"goal", "purpose", "intent", "objectives", "scope_in", "scope_open"}
+PROJECT_FROM_GOVERNANCE = {"goal", "purpose", "intent", "objectives", "scope_in", "scope_open", "on_this_machine"}
 
 
 def field_gaps(schema: dict[str, Any]) -> list[str]:
@@ -182,11 +181,11 @@ def field_gaps(schema: dict[str, Any]) -> list[str]:
 
 
 def test_the_domain_kinds_carry_exactly_the_schemas_fields() -> None:
-    assert field_gaps(SCHEMA) == []
+    assert field_gaps(NODE_SCHEMA) == []
 
 
 def test_plant_a_schema_field_the_domain_lacks_is_caught() -> None:
-    planted = json.loads(json.dumps(SCHEMA))
+    planted = json.loads(json.dumps(NODE_SCHEMA))
     planted["$defs"]["Group"]["properties"]["deadline"] = {"type": "string"}
     assert field_gaps(planted) == ["Group: schema field deadline has no domain field"]
 
@@ -194,10 +193,7 @@ def test_plant_a_schema_field_the_domain_lacks_is_caught() -> None:
 # `cranepm fmt`: writes the canonical form; --check reports what would change and changes nothing.
 
 def fmt(home: Path, *args: str):  # type: ignore[no-untyped-def]
-    import subprocess
-    import sys
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", "fmt", "--data-home", str(home), *args],
-                          capture_output=True, text=True)
+    return cli("fmt", "--data-home", home, *args)
 
 
 def test_fmt_check_reports_nothing_to_change_on_the_canonical_form(tmp_path: Path) -> None:

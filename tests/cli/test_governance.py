@@ -5,21 +5,24 @@ Each check has a planted error that makes it fail, recorded in the commit that a
 """
 
 import re
-import subprocess
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 from cranepm import TECHNICAL_NAME
-from cranepm.cli.governance import read_governance_file
+from cranepm.cli.datahome import WORKSPACE_KEY, settings_path
+from cranepm.cli.governance import WORKSPACE_PREFIX, read_governance_file
 from cranepm.cli.inputs import InputError, state_from_mapping
+from cranepm.cli.nodes import MOVED_POINTER
 from cranepm.domain.model import DomainError, Project, Statement
-from datahome_builder import commit_all, point_governance, records, serve, update_node, write_data_home
+from datahome_builder import (group_record, point_governance, project_record, records, serve, task_record, update_node,
+                              write_data_home)
+from scratch_git import commit_all
 from scratch_governance import PAPER, TALK, scratch_governance, write_governance
+from conftest import cli
+from session_machine import REPO_ROOT
 
-ROOT = Path(__file__).resolve().parents[2]
 DATA_DATE = "2026-11-16T14:00:00Z"
 PURPOSE = [{"id": "why", "text": "A goal."}]
 
@@ -49,18 +52,13 @@ Supersedes: none
 """
 
 
-def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)],
-                          capture_output=True, text=True, cwd=ROOT)
-
-
 DEMO = "dem00000"  # the demo project's id
 NAMED = f"project {DEMO} (Demo)"  # how a load error names it: its id and its title
 
 
 def project(**fields: object) -> dict[str, object]:
-    record = {"id": DEMO, "kind": "project", "title": "Demo", "category": "research", **fields}
-    return {"categories": [{"name": "research"}], "nodes": [{k: v for k, v in record.items() if v is not None}]}
+    record = project_record(DEMO, "Demo", **{"governance": None, **fields})
+    return {"categories": [{"name": "research"}], "nodes": [record]}
 
 
 def only_project(**fields: object):  # type: ignore[no-untyped-def]
@@ -159,7 +157,7 @@ def test_a_malformed_slug_after_a_statement_is_rejected_not_merged_into_it(gover
 
 
 def test_cranepms_own_governance_file_loads() -> None:
-    own = only_project(governance=str(ROOT / "GOVERNANCE.md"))
+    own = only_project(governance=str(REPO_ROOT / "GOVERNANCE.md"))
     assert own.purpose and own.objectives
     assert all(o.check for o in own.objectives)
 
@@ -168,7 +166,7 @@ def test_a_missing_governance_file_names_it(tmp_path: Path) -> None:
     missing = tmp_path / "nowhere" / "GOVERNANCE.md"
     with pytest.raises(InputError) as raised:
         only_project(governance=str(missing))
-    assert str(raised.value) == f"{NAMED}: governance file {missing} not found"
+    assert str(raised.value) == f"{NAMED}: governance file {missing} not found; {MOVED_POINTER}"
 
 
 # A project's governance comes only from the GOVERNANCE.md its pointer names:
@@ -220,6 +218,30 @@ def test_a_relative_pointer_names_the_file_in_the_data_home(governance_file: Pat
     home = governance_file.parent.parent
     project_read = state_from_mapping(project(governance="repo/GOVERNANCE.md"), home=home).projects[0]
     assert project_read.governance_path == str(home / "repo" / "GOVERNANCE.md")
+
+
+# A pointer after WORKSPACE_PREFIX names a file in the workspace the settings name, as a place does, so it is found
+# wherever the workspace lies on each machine; with no workspace set it is refused saying so.
+def test_a_pointer_relative_to_the_workspace_names_the_file_in_the_workspace(isolated_settings: Path) -> None:
+    (isolated_settings / "repo").mkdir()
+    (isolated_settings / "repo" / "GOVERNANCE.md").write_text(GOVERNANCE)
+    demo = only_project(governance=f"{WORKSPACE_PREFIX}repo/GOVERNANCE.md")
+    assert demo.governance_path == str(isolated_settings / "repo" / "GOVERNANCE.md")
+    assert demo.purpose[0].id == "lives-in-its-repo"
+
+
+def test_a_pointer_relative_to_the_workspace_is_refused_where_no_workspace_is_set() -> None:
+    settings_path().write_text("")
+    assert message(governance=f"{WORKSPACE_PREFIX}repo/GOVERNANCE.md") == (
+        f"{NAMED}: governance path '{WORKSPACE_PREFIX}repo/GOVERNANCE.md' is relative to the workspace, and no "
+        f"workspace is set; set {WORKSPACE_KEY}, the folder places are recorded relative to, in the settings")
+
+
+@pytest.mark.parametrize("within", ["", "/repo/GOVERNANCE.md", "~/repo/GOVERNANCE.md"])
+def test_a_pointer_relative_to_the_workspace_names_a_path_within_it(within: str) -> None:
+    assert message(governance=f"{WORKSPACE_PREFIX}{within}") == (
+        f"{NAMED}: governance path '{WORKSPACE_PREFIX}{within}' names no path within the workspace after "
+        f"{WORKSPACE_PREFIX}, such as {WORKSPACE_PREFIX}code/demo/GOVERNANCE.md")
 
 
 def test_a_file_without_a_purpose_is_rejected_naming_it(governance_file: Path) -> None:
@@ -298,8 +320,7 @@ def test_objectives_without_slugs_are_rejected_naming_the_file(governance_file: 
         read_governance_file(governance_file, "project demo")
 
 
-TASK = {"id": "dem00001", "kind": "task", "title": "T", "parent": DEMO, "purpose": "P", "acceptance_criteria": "C",
-        "type": "code", "owner": "human", "hours": 1, "status": "not_started"}
+TASK = task_record("dem00001", DEMO, title="T", hours=1)
 
 
 def with_task(**task_fields: object) -> dict[str, object]:
@@ -336,7 +357,7 @@ def test_done_and_cancelled_tasks_and_groups_need_no_serves() -> None:
     for fields in ({"status": "done", "actual_start": finished, "actual_finish": finished}, {"status": "cancelled"}):
         assert state_from_mapping(with_task(**fields)).tasks[0].serves == ()
     inputs = with_task(serves=["holds"], parent="dem00002")
-    inputs["nodes"].append({"id": "dem00002", "kind": "group", "title": "Group", "parent": DEMO})  # type: ignore[attr-defined]
+    inputs["nodes"].append(group_record("dem00002", "Group", DEMO))  # type: ignore[attr-defined]
     state = state_from_mapping(inputs)
     assert [t.serves for t in state.tasks] == [("holds",)] and [g.id for g in state.groups] == ["dem00002"]
 
@@ -349,6 +370,33 @@ def test_a_task_serving_a_slug_that_is_no_objective_is_rejected_naming_task_slug
                                  "its nearest project")
 
 
+# A done or cancelled task keeps what it served, which its commits record with the governance's blob: a revision
+# that retires an objective keeps it as it was, and the load checks only open tasks against the objectives now held.
+
+FINISHED = "2026-11-16T14:00:00Z"
+
+
+@pytest.mark.parametrize("fields", [{"status": "done", "actual_start": FINISHED, "actual_finish": FINISHED},
+                                    {"status": "cancelled"}], ids=["done", "cancelled"])
+def test_a_closed_task_keeps_an_objective_its_governance_no_longer_holds(fields: dict[str, object]) -> None:
+    assert state_from_mapping(with_task(serves=["retired-objective"], **fields)).tasks[0].serves == ("retired-objective",)
+
+
+def test_every_task_break_is_named_in_one_error_a_line_each() -> None:
+    inputs = with_task(serves=["gone-one", "holds", "gone-two"], owner="nobody")
+    inputs["nodes"].append(task_record("dem00002", DEMO, title="U", hours=1, type="essay",  # type: ignore[attr-defined]
+                                       dependencies=[{"predecessor": "dem00009"}]))
+    with pytest.raises(InputError) as raised:
+        state_from_mapping(inputs)
+    assert str(raised.value) == (
+        f"nodes: dem00001: serves gone-one, which is not an objective of project {DEMO}, its nearest project\n"
+        f"dem00001: serves gone-two, which is not an objective of project {DEMO}, its nearest project\n"
+        "dem00001: unknown owner 'nobody'\n"
+        "dem00002: task type 'essay' is not registered\n"
+        "dem00002: unknown predecessor 'dem00009'; a predecessor is a task or a group\n"
+        f"{SERVES_REQUIRED.removeprefix('nodes: ')}\ndem00002  U (project {DEMO})")
+
+
 def test_the_briefs_show_statements_checks_and_serves(tmp_path: Path, governance_file: Path) -> None:
     home = write_data_home(tmp_path / "data")
     point_governance(home, PAPER, governance_file)
@@ -358,9 +406,13 @@ def test_the_briefs_show_statements_checks_and_serves(tmp_path: Path, governance
     db = tmp_path / "s.db"
     loaded = cli("load", "--data-home", home, "--db", db)
     assert loaded.returncode == 0, loaded.stderr
-    brief = cli("brief", PAPER, "--project", "--db", db, "--data-date", DATA_DATE).stdout
+    brief = cli("brief", PAPER, "--as-project", "--db", db, "--data-date", DATA_DATE).stdout
     assert f"\ngovernance: {governance_file} · purpose 2 · intent 1 · objectives 2\n" in brief
     row = next(line for line in brief.splitlines() if line.strip().startswith("kvksfbxw "))
     assert row.endswith("  brief-shows-all")
     task = cli("brief", "kvksfbxw", "--db", db, "--data-date", DATA_DATE).stdout
-    assert "Serves: brief-shows-all. The brief shows every section, continued on a second line.\n" in task
+    assert re.search(r"^Serves +: brief-shows-all$", task, re.M)
+    # the goal's first statement, continued on a second line, and the brief that shows the rest
+    assert f"\nGOAL\nShow that a project's governance can live in its own repository. (+1 more: {TECHNICAL_NAME} brief {PAPER})\n" in task
+    assert ("\ngoal: Show that a project's governance can live in its own repository. Keep its slugs citable.\n"
+            in brief)

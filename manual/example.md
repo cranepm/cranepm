@@ -40,10 +40,12 @@ a time.
     field-trial/
 ```
 
-A place's marker, `.cranepm`, names the project the folder belongs to. Each place's `AGENTS.md` holds
-the one line `cranepm onboard` gives an agent: run `cranepm brief` before working on a task, add work
-found along the way with `cranepm add task`, and correct a task with `cranepm edit`. So an agent session started in a place, Claude Code's or another tool's, knows to
-ask CranePM what that place is part of and what its tasks are for.
+A place's marker, `.cranepm`, names the project the folder belongs to. `cranepm onboard` writes two
+lines in each place's `AGENTS.md`. One imports the place's governance. The other gives an agent the steps
+of working a task, from `cranepm brief <id>` to `cranepm report <id>`.
+[Onboard the folder](onboard.md#onboard-the-folder) quotes both. So an agent session started in a
+place, Claude Code's or another tool's, knows to ask CranePM what that place is part of and what its
+tasks are for.
 
 When you have no settings yet, it writes them, pointing CranePM at the example: `cranepm_data`,
 `workspace` (the example folder, which its places are relative to) and `display_zone` (your machine's time zone).
@@ -66,18 +68,17 @@ Holidays stay on their own dates. So the plan is current, and two tasks are late
 
 Every other deadline falls 18 days or more after this week's Monday. The saved baseline,
 `first-plan`, is the plan as it stood the night before this week, when two estimates were smaller,
-so `cranepm health` also lists the tasks that have slipped since.
+so `cranepm health` also lists the tasks that have slipped since. `cranepm example` solves that plan
+on your machine when it writes the example, so it takes a while, and says so before it
+starts.
 
-The first command that schedules the plan, such as `cranepm health` or `cranepm dashboard`, takes
-up to about 15 seconds while CranePM solves it; the commands after it that day reuse that schedule. A
-`cranepm brief` answers at once: before that solve ends, it shows provisional schedule figures and says
-so in its first line.
+`cranepm dashboard` solves the plan afresh each time it runs. The first of `cranepm health` and `cranepm find` that day waits while CranePM solves it, and the commands after it that day reuse that schedule unless the plan changes. A `cranepm brief` does not wait for the full solve: before it ends, the brief shows provisional schedule figures and says so in its first line. See [Validation](validation.md) for measured timings.
 
 ## Things to try
 
 ```sh
 cd ~/cranepm-example/seminar
-cranepm brief --here       # the project this folder belongs to, its governance and its open tasks
+cranepm brief --here       # the project this folder belongs to, its governance and the work ready now
 cranepm brief e8k8447m     # one task: why it exists, when it runs, what it waits on
 cranepm health             # what is late, will miss its deadline, is at risk or has slipped
 cranepm find gauge         # the nodes whose words match
@@ -88,18 +89,23 @@ cranepm what-if edit 80vbjc90 hours=16    # what would move if a task took longe
 
 ```text
 e8k8447m  Make the figures for the talk
-Project   : f0tvwqt4  Department seminar
-Status    : not_started
-Owner     : agents
-Type      : code
-Hours     : 4
-Remaining : none
-To start  : cranepm status e8k8447m in_progress
+Status     : not_started
+Owner      : agents
+Est. Hours : 4
+Project    : f0tvwqt4  Department seminar
+Serves     : talk-given
+Type       : code
+Remaining  : none
+To start   : cranepm status e8k8447m in_progress
 
 WHY
-Purpose: Show the fitted spectra at a size a room can read.
-Goal (f0tvwqt4): Tell the department what the wave tank shows about breaking waves.
-Serves: talk-given. The seminar is given on its day
+Show the fitted spectra at a size a room can read.
+
+DONE WHEN
+- Figures build from the talk's repository.
+
+GOAL
+Tell the department what the wave tank shows about breaking waves.
 ...
 WAITS ON
 - 60gbxx8e  Fit the $f^{-4}$ tail of each spectrum  [in_progress]  ...
@@ -114,7 +120,7 @@ The schedule CranePM gives holds to these:
   fixed blocks;
 - missing a hard deadline weighs before anything else, then a soft deadline, then a weekly target, then
   finishing early;
-- the same plan at the same data date, the moment the schedule counts as now, gives the same schedule;
+- with the same software versions, the same plan at the same data date, the moment the schedule counts as now, gives the same schedule;
 - a deadline the schedule will miss is reported, with the hours it lands past it, never hidden.
 
 It does not promise that a hard deadline is met: when none of the schedules CranePM finds meets it,
@@ -140,5 +146,5 @@ form [Your plan](plan.md#adding-and-changing-nodes) shows.
 
 ## The small example
 
-`cranepm example --small <folder>` writes instead the small example the tests use: two projects, a paper
+`cranepm example --small <folder>` writes instead the small example the tests use: two projects under a root, a paper
 and a talk, with thirteen tasks and fixed dates in November 2026.

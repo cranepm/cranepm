@@ -1,18 +1,28 @@
 d370knsv  Gather sources
-Project   : 0ga8bnxh  Fixture paper
-Status    : done
-Owner     : human
-Type      : papers
-Hours     : 8
-Remaining : none
+Status     : done
+Owner      : human
+Est. Hours : 8
+Project    : 0ga8bnxh  Fixture paper
+Serves     : none
+Type       : papers
+Remaining  : none
 
 WHY
-Purpose: Collect the observations the analysis needs.
-Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
-Serves: none
+Collect the observations the analysis needs.
 
 DONE WHEN
-Sources listed in the project notes.
+- Sources listed in the project notes.
+
+GOAL
+Show that the contract carries one small project's schedule and intent end to end.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/fx/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit d370knsv, when the task itself is wrong
+Report     : cranepm report d370knsv, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : Thu 2026-11-12 09:00 EST

@@ -6,18 +6,16 @@ group and tasks, and an archived group under the paper, each task with a deadlin
 a live task waiting on one of them.
 """
 
-import subprocess
-import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from cranepm.cli.brief import ARCHIVED_FLAG, ARCHIVED_HINT
-from datahome_builder import commit_all, records, write_data_home, write_records
-from scratch_governance import PAPER, ROOT as FIXTURE_ROOT, scratch_governance
+from datahome_builder import group_record, project_record, records, task_record, write_data_home, write_records
+from scratch_git import commit_all
+from scratch_governance import FIXTURE_ROOT, PAPER
+from conftest import cli
 
-ROOT = Path(__file__).resolve().parents[2]
 DATA_DATE = "2026-11-16T14:00:00Z"
 OLD_LINE, LIVE_UNDER, ITS_GROUP, OLD_GROUP = "9a000000", "9b000000", "9c000000", "9g000000"
 IN_GROUP, UNDER_LINE, UNDER_OLD_GROUP, WAITING = "9c000001", "9b000001", "9g000001", "9e000001"
@@ -29,37 +27,19 @@ def hint(count: int) -> str:
     return ARCHIVED_HINT.format(count=f"{count} archived item" + ("" if count == 1 else "s"))
 
 
-def project(ident: str, title: str, parent: str, archived: bool = False) -> dict[str, Any]:
-    return {"id": ident, "kind": "project", "title": title, "category": "research", "parent": parent,
-            "governance": scratch_governance(ident[:2], [("why", f"Why {title}.")]),
-            **({"archived": True} if archived else {})}
-
-
-def task(ident: str, parent: str, serves: str, **fields: Any) -> dict[str, Any]:
-    return {"id": ident, "kind": "task", "title": f"Work {ident}", "parent": parent, "purpose": "P",
-            "acceptance_criteria": "C", "type": "code", "owner": "human", "hours": 2, "status": "not_started",
-            "serves": [serves], **fields}
-
-
-def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)], capture_output=True,
-                          text=True, cwd=ROOT)
-
-
 def planted(tmp_path: Path, archived: bool = True) -> Path:
     """The fixture's data home with the plant loaded into a store; `archived` False is the plant's control,
     the same nodes with no archived flag."""
     home = write_data_home(tmp_path / "data")
     write_records(home, [*records(home),
-                         project(OLD_LINE, "Old line", FIXTURE_ROOT, archived),
-                         project(LIVE_UNDER, "Live under the old line", OLD_LINE),
-                         {"id": ITS_GROUP, "kind": "group", "title": "Its group", "parent": LIVE_UNDER},
-                         task(IN_GROUP, ITS_GROUP, "it-holds"),
-                         task(UNDER_LINE, LIVE_UNDER, "it-holds", deadline=LATE),
-                         {"id": OLD_GROUP, "kind": "group", "title": "Old group", "parent": PAPER,
-                          **({"archived": True} if archived else {})},
-                         task(UNDER_OLD_GROUP, OLD_GROUP, "contract-carries", deadline=LATE),
-                         task(WAITING, PAPER, "contract-carries", dependencies=[{"predecessor": UNDER_LINE}])])
+                         project_record(OLD_LINE, "Old line", FIXTURE_ROOT, archived=archived),
+                         project_record(LIVE_UNDER, "Live under the old line", OLD_LINE),
+                         group_record(ITS_GROUP, "Its group", LIVE_UNDER),
+                         task_record(IN_GROUP, ITS_GROUP, "it-holds"),
+                         task_record(UNDER_LINE, LIVE_UNDER, "it-holds", deadline=LATE),
+                         group_record(OLD_GROUP, "Old group", PAPER, archived=archived),
+                         task_record(UNDER_OLD_GROUP, OLD_GROUP, "contract-carries", deadline=LATE),
+                         task_record(WAITING, PAPER, "contract-carries", dependencies=[{"predecessor": UNDER_LINE}])])
     commit_all(home, "the plant")
     db = tmp_path / "store.db"
     loaded = cli("load", "--data-home", home, "--db", db)

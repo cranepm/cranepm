@@ -28,8 +28,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from session_machine import REPO_ROOT
 
-PAGE = Path(__file__).resolve().parents[1] / "manual" / "example.md"
+PAGE = REPO_ROOT / "manual" / "example.md"
 BLOCK = re.compile(r"^```(\w+)\n(.*?)^```", re.M | re.S)
 SHOWS = re.compile(r"`([^`]+)`[^`\n]*$")  # the command a paragraph opens with, before the block it introduces
 ANY_LINES = "..."

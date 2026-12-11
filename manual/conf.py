@@ -4,6 +4,11 @@ locally by `make manual`. The commands page is generated from CranePM's own argu
 import re
 from pathlib import Path
 
+import cranepm.cli.drafts
+import sphinxarg.ext
+from sphinx.util.docutils import LoggingReporter
+from sphinx.util.docutils import new_document as sphinx_new_document
+
 project = "CranePM"
 extensions = ["myst_parser", "sphinxarg.ext", "sphinxcontrib.mermaid"]
 source_suffix = {".md": "markdown"}
@@ -92,7 +97,36 @@ document.addEventListener('readystatechange', () => {
 """
 
 
+# sphinx-argparse parses a subcommand's help, description and epilog as documents of their own (render_list), each
+# made by the new_document it imports from Sphinx, whose reporter is docutils' default: it prints a message such as
+# ":14: (ERROR/3) Unexpected indentation." on stderr, naming no file, and Sphinx never sees it, so -W never fails on
+# it. Each such document here reports through Sphinx's logging, as a page's text does, so the help's messages fail
+# the build as a page's do.
+HELP_SOURCE = "<the help text sphinx-argparse renders>"
+
+
+def _reported_document(source_path, settings=None):
+    """sphinx-argparse's document, reporting through Sphinx's logging."""
+    document = sphinx_new_document(source_path or HELP_SOURCE, settings)
+    document.reporter = LoggingReporter(document["source"])
+    return document
+
+
+if not hasattr(sphinxarg.ext, "new_document"):
+    raise ImportError("sphinxarg.ext no longer makes its documents by new_document; manual/conf.py reroutes their messages")
+sphinxarg.ext.new_document = _reported_document
+
+# cranepm governance's help ends with the drafts folder as the machine showing it resolves it (cranepm.cli.drafts.said).
+# The commands page is read on every machine, so it names the folder by its rule. Every build of it then reads the
+# same text, whatever the builder's folders are called; a folder whose name ends in "_" would otherwise be read as a
+# reStructuredText reference, an error. The build replaces it in setup, which a reader of this file's names, such as
+# tests/test_manual_build.py, never runs.
+if not hasattr(cranepm.cli.drafts, "shown_folder"):
+    raise ImportError("cranepm.cli.drafts no longer shows the drafts folder by shown_folder; manual/conf.py replaces it")
+
+
 def setup(app):
+    cranepm.cli.drafts.shown_folder = lambda: cranepm.cli.drafts.FOLDER_RULE
     app.add_js_file(None, body="document.documentElement.dataset.theme = 'light';")
     app.add_js_file(None, body=_FACE_BEFORE_LOAD)
     app.connect("build-finished", _brand_fonts)

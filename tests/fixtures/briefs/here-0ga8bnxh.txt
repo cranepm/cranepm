@@ -1,0 +1,22 @@
+PROJECT 0ga8bnxh · Fixture paper · research
+part of: xbsm4k8p
+places: none
+governance: @GOVERNANCE@/fx/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
+state: 25% · 1 done · 7 open · 1 cancelled · finish Thu 2026-11-19
+goal: Show that the contract carries one small project's schedule and intent end to end.
+
+PART OF
+- xbsm4k8p · Fixture work · research
+  part of: (top level)
+  places: none
+  governance: @GOVERNANCE@/data/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
+
+IN PROGRESS · 1
+- j8x8j1cf  Run analysis  [in_progress]  finish 2026-11-16  serves contract-carries
+
+READY · 1
+- qm4gpp99  Order poster tube  [not_started]  finish 2026-11-16  serves contract-carries
+
+WAITS ON ALEX · 0
+
+cranepm brief 0ga8bnxh lists its 7 open tasks; cranepm brief <id> briefs one

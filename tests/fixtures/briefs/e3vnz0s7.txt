@@ -1,19 +1,29 @@
 e3vnz0s7  Draft submitted to co-authors
-Project   : 0ga8bnxh  Fixture paper
-Status    : not_started
-Owner     : human
-Type      : papers
-Hours     : 0
-Remaining : none
-To start  : cranepm status e3vnz0s7 in_progress
+Status     : not_started
+Owner      : human
+Est. Hours : 0
+Project    : 0ga8bnxh  Fixture paper
+Serves     : contract-carries
+Type       : papers
+Remaining  : none
+To start   : cranepm status e3vnz0s7 in_progress
 
 WHY
-Purpose: Mark the hand-off to co-authors.
-Goal (0ga8bnxh): Show that the contract carries one small project's schedule and intent end to end.
-Serves: contract-carries. The contract carries the project's schedule and goal
+Mark the hand-off to co-authors.
 
 DONE WHEN
-Draft sent.
+- Draft sent.
+
+GOAL
+Show that the contract carries one small project's schedule and intent end to end.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/fx/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit e3vnz0s7, when the task itself is wrong
+Report     : cranepm report e3vnz0s7, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : Wed 2026-11-18 15:00 EST
@@ -30,3 +40,9 @@ WAITS ON
 - s45tvwmk  Write draft  [not_started]  finish Wed 2026-11-18 15:00 EST  lag 0 h
   Purpose: State the result for co-authors and for the talk.
   Done when: Draft compiles and reads end to end.
+
+OPEN QUESTIONS, waiting on Alex
+- kvksfbxw  Review analysis  [not_started]
+  Purpose: Check the agent's figures before they enter the draft.
+- s45tvwmk  Write draft  [not_started]
+  Purpose: State the result for co-authors and for the talk.

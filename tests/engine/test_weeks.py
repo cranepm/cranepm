@@ -8,38 +8,25 @@ CPM pass places each chain one task after another, so every expected value is wo
 below, never read from the code's own output.
 """
 
-from datetime import datetime, time, timezone
-from zoneinfo import ZoneInfo
+from dataclasses import replace
+from datetime import datetime, timezone
 
-from cranepm.domain.model import (
-    Availability, Category, Dependency, Project, Resource, ResourceKind, State, Status, Task, TimeRange,
-)
+from cranepm.domain.model import Availability, Category, Project, State, Status, Task
 from cranepm.engine.critical_path import CpmScheduler
 from cranepm.engine.schedule import Schedule
 from registries import TASK_TYPES
+from state_builder import AGENTS, HUMAN, NY, WEEKDAYS, ZONES, task, utc
 
-NY = ZoneInfo("America/New_York")
-WEEKDAYS = tuple((TimeRange(time(9), time(17)),) if d < 5 else () for d in range(7))
 DATA_DATE = datetime(2026, 11, 17, 14, tzinfo=timezone.utc)
-
-
-def utc(text: str) -> datetime:
-    return datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
-
-
-def task(ident: str, hours: float, owner: str = "human", after: str | None = None, **fields: object) -> Task:
-    return Task(ident, ident.split("-")[0], ident, "Why.", "Done.", "code", fields.pop("status", Status.NOT_STARTED),  # type: ignore[arg-type]
-                owner, hours=hours, dependencies=() if after is None else (Dependency(after),), **fields)  # type: ignore[arg-type]
 
 
 def scheduled(*tasks: Task, share: float = 0.5) -> Schedule:
     projects = (Project("a", "A", "Goal.", "research"), Project("b", "B", "Goal.", "service"))
-    resources = (Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1, attended_share=share),
-                 Resource("agents", "Agents", ResourceKind.RENEWABLE, "sessions", 5))
+    resources = (replace(HUMAN, attended_share=share), AGENTS)
     state = State(projects, tasks, resources,
-                  (Availability("human", "America/New_York", WEEKDAYS), Availability("agents", "America/New_York", WEEKDAYS)),
+                  (Availability("human", NY.key, WEEKDAYS), Availability("agents", NY.key, WEEKDAYS)),
                   categories=(Category("research", weekly_target_hours=8), Category("service")), task_types=TASK_TYPES)
-    return CpmScheduler().schedule(state, DATA_DATE, {"America/New_York": NY})
+    return CpmScheduler().schedule(state, DATA_DATE, ZONES)
 
 
 def weeks(schedule: Schedule) -> list[tuple[str, dict[str, float], float]]:
@@ -88,10 +75,10 @@ def test_a_week_runs_monday_to_monday_in_the_humans_zone_across_a_change_of_cloc
     # Monday 2nd.
     state_date = datetime(2026, 10, 29, 13, tzinfo=timezone.utc)
     projects = (Project("a", "A", "Goal.", "research"),)
-    state = State(projects, (task("a-1", 24),), (Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1),),
-                  (Availability("human", "America/New_York", WEEKDAYS),), categories=(Category("research"),),
+    state = State(projects, (task("a-1", 24),), (HUMAN,),
+                  (Availability("human", NY.key, WEEKDAYS),), categories=(Category("research"),),
                   task_types=TASK_TYPES)
-    found = CpmScheduler().schedule(state, state_date, {"America/New_York": NY}).weekly
+    found = CpmScheduler().schedule(state, state_date, ZONES).weekly
     assert [(w.start, w.end, dict(w.categories)) for w in found] == [
         (utc("2026-10-26T04:00"), utc("2026-11-02T05:00"), {"research": 16}),
         (utc("2026-11-02T05:00"), utc("2026-11-09T05:00"), {"research": 8})]

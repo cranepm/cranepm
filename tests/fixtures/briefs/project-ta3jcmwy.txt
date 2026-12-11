@@ -3,6 +3,7 @@ part of: xbsm4k8p
 places: none
 governance: @GOVERNANCE@/tk/GOVERNANCE.md · purpose 1 · intent 1 · objectives 1
 state: 0% · 0 done · 4 open · 0 cancelled · finish Thu 2026-11-19
+goal: Present the paper's result at the group meeting, so the contract carries a dependency between projects.
 
 PART OF
 - xbsm4k8p · Fixture work · research

@@ -19,7 +19,7 @@ from cranepm.engine.slots import (
     slot_ceil,
     slot_floor,
 )
-from engine_builders import EVERY_DAY, NY, availability, utc
+from state_builder import EVERY_DAY, NY, availability, utc
 
 
 def finish_of(slots: ResourceSlots, start: datetime, hours: float) -> datetime:

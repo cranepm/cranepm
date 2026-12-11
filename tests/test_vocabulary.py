@@ -6,11 +6,11 @@ tests.
 
 import ast
 import re
-import subprocess
 from pathlib import Path
+from scratch_git import tracked
+from session_machine import REPO_ROOT, SOURCE
 
-ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src"
+SRC = Path(SOURCE)
 
 
 def bare_calendar(root: Path) -> list[str]:
@@ -74,13 +74,13 @@ def retired_words(paths: list[Path]) -> list[str]:
     return found
 
 
-def tracked(*folders: str) -> list[Path]:
-    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", *folders], capture_output=True, text=True, check=True)
-    return [ROOT / name for name in listed.stdout.splitlines() if (ROOT / name).is_file()]
+def tracked_under(*folders: str) -> list[Path]:
+    """This repository's tracked files under `folders`."""
+    return [REPO_ROOT / name for name in tracked(REPO_ROOT) if name.startswith(tuple(f"{folder}/" for folder in folders))]
 
 
 def test_code_messages_and_tests_use_no_retired_word() -> None:
-    assert retired_words(tracked(*SCANNED)) == []
+    assert retired_words(tracked_under(*SCANNED)) == []
 
 
 def test_plant_each_retired_word_is_caught(tmp_path: Path) -> None:

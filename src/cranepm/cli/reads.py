@@ -1,6 +1,6 @@
 """The files a command reads, recorded as it reads them, as a compiler's depfile records the headers it
 opened: `cranepm load` reads inside `recorded()`, and every reader of an input reads a file through
-`read_text` and lists a folder through `listed`, so the record is what was read and no second list
+`read_text`, lists a folder through `listed` and asks whether one is there through `is_folder`, so the record is what was read and no second list
 names it. The store keeps the record (`inputs_read`, cranepm/store/sqlite.py), and `changed` says
 whether the disk still matches it.
 
@@ -56,6 +56,12 @@ def listed(folder: Path, pattern: str) -> list[Path]:
     recorded when a block is recording."""
     _take(folder)
     return sorted(folder.glob(pattern)) if folder.is_dir() else []
+
+
+def is_folder(folder: Path) -> bool:
+    """Whether `folder` is a folder, recorded when a block is recording, so its making is a change."""
+    _take(folder)
+    return folder.is_dir()
 
 
 def changed(reads: Iterable[Read]) -> bool:

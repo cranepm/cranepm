@@ -132,7 +132,7 @@ async function assertPurposeInMilestoneTooltip() {
 function assertGoalOnProjectCards() {
   openTab('projects');
   for (const p of FIXTURE.projects) {
-    expect(within(screen.getByTestId(`project-card-${p.id}`)).getByTestId('project-goal')).toHaveTextContent(p.goal);
+    expect(within(screen.getByTestId(`project-card-${p.id}`)).getByTestId('project-goal')).toHaveTextContent(p.goal!);
   }
 }
 

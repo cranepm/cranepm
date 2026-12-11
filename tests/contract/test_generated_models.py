@@ -11,15 +11,16 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from session_machine import REPO_ROOT
+from repository_files import PACKAGE_FOLDER
 
-ROOT = Path(__file__).resolve().parents[2]
-COMMITTED = {"MODELS_OUT": ROOT / "src" / "cranepm" / "export" / "contract_models.py",
-             "NODE_MODELS_OUT": ROOT / "src" / "cranepm" / "cli" / "node_models.py"}
+COMMITTED = {"MODELS_OUT": PACKAGE_FOLDER / "export" / "contract_models.py",
+             "NODE_MODELS_OUT": PACKAGE_FOLDER / "cli" / "node_models.py"}
 
 
 def regenerate(folder: Path) -> dict[str, str]:
     outs = {name: folder / f"{name}.py" for name in COMMITTED}
-    subprocess.run(["make", "-s", "models", *(f"{name}={out}" for name, out in outs.items()), "RUN="], cwd=ROOT,
+    subprocess.run(["make", "-s", "models", *(f"{name}={out}" for name, out in outs.items()), "RUN="], cwd=REPO_ROOT,
                    check=True, capture_output=True, text=True)
     return {name: out.read_text() for name, out in outs.items()}
 

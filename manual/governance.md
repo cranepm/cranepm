@@ -4,29 +4,33 @@
 ## CranePM's governance
 
 ```{important}
-These sections are here so you can orient yourself and understand the principles above. To draft governance with an agent, point it at the principles above, as `/cranepm:governance` does. CranePM's own walk-throughs found that an agent drafting from examples like these copies what they show and misses what they don't.
+These sections are here so you can orient yourself and understand the principles above. To draft governance with an agent, point it at the principles above, as `/cranepm:governance` does. An agent drafting from examples like these tends to copy what they show and miss what they don't.
 ```
 
-Names in code type, such as `work-reports-itself`, are **slugs**: the short name of one statement, which tasks cite. In these sections they refer to CranePM's own governance, quoted in full below.
+Names in code type, such as `work-reports-itself`, are **slugs**: the short name of one statement, which tasks cite. In these sections they refer to CranePM's own governance, shown in full below.
 
-CranePM is run by its own governance: one file for CranePM, the root, and one for each of two projects beneath it: the project tree and the schedule. Each is quoted whole below, as it stands in [CranePM's repository](https://github.com/cranepm/cranepm).
+CranePM is run by its own governance: one file for CranePM, the root, and one for each of two projects beneath it: the project tree and the schedule. Each is shown whole below, included from the file itself as it stands in [CranePM's repository](https://github.com/cranepm/cranepm).
 
 How the three connect, at a glance. Rounded boxes are purposes, square boxes intents, and the number is how many objectives show that intent working. The picture is drawn by hand to illustrate the flow; the files below are the source, and this picture may lag them.
 
 ```mermaid
 flowchart TD
   subgraph cranepm["CranePM, the root"]
-    ic(["intent-carries"])
+    ic(["user-intent-carries"])
     af(["ai-friction-falls"])
     ic --> t1["tasks-link-to-the-why · 1"]
     ic --> t2["work-is-tied-to-its-task · 1"]
     ic --> t3["work-flows-from-governance · 1"]
     ic --> t8["grow-from-running · 1"]
     af --> t8
-    af --> t4["agents-work-where-it-lives · 3"]
+    af --> t4["agents-work-where-the-work-lives · 3"]
     af --> t5["files-are-the-handoff · 1"]
     af --> t6["cranepm-is-one-designed-whole · 3"]
     af --> t7["agents-develop-cranepm · 1"]
+    af --> t10["limits-are-enforced · 1"]
+    ic --> t11["design-is-evaluable · 0"]
+    af --> t11
+    af --> t9["user-chooses-work-in-cranepm · 1"]
   end
   subgraph tree["The project tree"]
     ws(["work-has-one-structure"]) --> a1["cranepm-holds-the-project-tree · 2"]
@@ -40,72 +44,18 @@ flowchart TD
   sched -. part of .-> cranepm
 ```
 
-Each file is followed by its **trace** (see [How the levels connect](#how-the-levels-connect)). Follow its lines up from any objective to reach its purpose.
+Each file holds its statements alone. The links from each statement to the ones it serves, its **trace**, are not part of the file (see [How the levels connect](#how-the-levels-connect)).
 
 ### CranePM
 
-```markdown
-# Governance of CranePM
+[Governance source file](https://github.com/cranepm/cranepm/blob/main/GOVERNANCE.md)
 
-## Purpose
-- intent-carries. What the user intends to do, and why, carries through to the finished work, whether the user or an agent does it.
-- ai-friction-falls. Working with AI costs the user the attention their decisions need and no more, at every point where work passes between them, the agents and the sessions.
-
-## Intent
-- tasks-link-to-the-why. CranePM links every task to the goal it serves.
-- work-is-tied-to-its-task. Each piece of an agent's work is tied to its task.
-- work-flows-from-governance. Each project's work flows from its governance down: purpose, then requirements, then specification, then execution, so each cause is fixed at the level where it lives.
-- agents-work-where-it-lives. Agents do the work in the places where it lives.
-- files-are-the-handoff. Each session starts with no memory and rebuilds its understanding from the files it finds, so the files are the handoff between sessions: what the work still uses stays and stays true, and what it no longer uses leaves for git history.
-- cranepm-is-one-designed-whole. CranePM is designed as one cohesive whole, so using it takes the user and the agents only the attention the work needs.
-- agents-develop-cranepm. Agents develop CranePM, so the maintainer uses it and decides only what is theirs.
-- grow-from-running. CranePM grows from what running it shows.
-
-## Objectives
-- tasks-name-goals. Every task names the goal it serves. Check: no task in CranePM lacks a goal.
-- work-reports-itself. Work an agent finishes reaches CranePM on its own, tied to its task. Check: finished work shows as done with nothing relayed by the user.
-- work-lands-in-its-place. An agent's work on a task is committed in a place of that task's project. Check: every commit that names a task is in one of the places of that task's project.
-- any-session-uses-cranepm. A session in any project works with CranePM without learning how CranePM works. Check: a session new to CranePM, in an onboarded project, adds a task and reads its brief with nothing relayed by the user.
-- work-starts-itself. Agents start ready work without a human in the loop, choosing what to start and when from the schedule. Check: a ready agent task starts with nothing relayed by the user, and it is the ready task the schedule puts first.
-- sessions-resume. A fresh session resumes from the project's state without re-deriving what earlier sessions settled. Check: a session new to a task, given its brief and the project's files, takes the task's next step and asks nothing the files already answer.
-- decisions-reproduce. Two sessions given the same governance and the same state reach the same decision. Check: two fresh sessions, each tracing the same recorded choice from the same governance and state by the decision method (`method/decision-method.md`), reach the same outcome.
-- views-serve-the-plan. The user reads their plan and changes it where they look at it, on any screen. Check: the user's review finds each view quick to read and to act from.
-- cranepm-answers-at-once. Every command, hook and check that the user or an agent runs answers while their attention is still on it. Check: the scale benchmark reports each command's answer time on a real project tree, and the user's review finds none breaks their attention.
-- others-can-use-cranepm. Someone new to CranePM sets it up and runs their own work with it. Check: a person new to CranePM sets it up and runs a project from its documentation alone.
-- failures-fixed-at-their-root-cause. Each failure running CranePM shows is fixed where its root cause lives, so one fix closes every case of it. Check: a fresh review of the fix commits reports no failure showing again once fixed, and no rule that answers a single case.
-- agents-carry-the-work. Agents take each piece of CranePM's development from its task to its merged commit. Check: a fresh review of the development sessions finds each of the maintainer's messages an ask or a decision.
-
-## Scope
-- CranePM holds each project's plan: its tasks, their dependencies and the goals they serve.
-- CranePM schedules the plan on the time the user and the agents can actually work.
-- CranePM gives each task's work its brief, and records the task's state from the commits that name it.
-- Each project's own tools do that project's work; CranePM points to them and holds no copy of their logic.
+```{include} ../GOVERNANCE.md
+:start-after: Governance of CranePM
+:heading-offset: 2
 ```
 
-Its trace, as the commit message carries it:
-
-```text
-- Intent tasks-link-to-the-why pursues intent-carries.
-- Intent work-is-tied-to-its-task pursues intent-carries.
-- Intent work-flows-from-governance pursues intent-carries.
-- Intent agents-work-where-it-lives pursues ai-friction-falls.
-- Intent files-are-the-handoff pursues ai-friction-falls.
-- Intent cranepm-is-one-designed-whole pursues ai-friction-falls.
-- Intent agents-develop-cranepm pursues ai-friction-falls.
-- Intent grow-from-running pursues intent-carries and ai-friction-falls.
-- Objective tasks-name-goals shows tasks-link-to-the-why.
-- Objective work-reports-itself shows work-is-tied-to-its-task.
-- Objective work-lands-in-its-place shows agents-work-where-it-lives.
-- Objective any-session-uses-cranepm shows agents-work-where-it-lives.
-- Objective work-starts-itself shows agents-work-where-it-lives.
-- Objective sessions-resume shows files-are-the-handoff.
-- Objective decisions-reproduce shows work-flows-from-governance.
-- Objective views-serve-the-plan shows cranepm-is-one-designed-whole.
-- Objective cranepm-answers-at-once shows cranepm-is-one-designed-whole.
-- Objective others-can-use-cranepm shows cranepm-is-one-designed-whole.
-- Objective failures-fixed-at-their-root-cause shows grow-from-running.
-- Objective agents-carry-the-work shows agents-develop-cranepm.
-```
+#### What the file shows
 
 - Neither purpose names a feature. Each says what holds for the user.
 - `grow-from-running` pursues both purposes, as any intent may (see [How the levels connect](#how-the-levels-connect)).
@@ -116,61 +66,27 @@ Its trace, as the commit message carries it:
 
 These two are projects beneath CranePM in its plan. Each states only its own part of the why (see [Governance through the project tree](#governance-through-the-project-tree)).
 
-```markdown
-# Governance of CranePM project tree
+#### Project tree
 
-## Purpose
-- work-has-one-structure. Every idea in the user's work, how it connects to the others, and where its work lives are known in one place, to the user and to every session.
+[Governance source file](https://github.com/cranepm/cranepm/blob/main/governance/project-tree/GOVERNANCE.md)
 
-## Intent
-- cranepm-holds-the-project-tree. CranePM holds the ideas and how they connect; everything else stays where it lives, and CranePM points to it.
-- places-know-their-project. Each place knows the project it belongs to, and CranePM and the places never silently disagree.
-- sessions-start-from-the-project-tree. A session starting in any place learns from CranePM what that place is part of and what it serves.
-
-## Objectives
-- project-tree-is-true. The project tree matches the disk. Check: CranePM's reconcile check reports nothing.
-- project-tree-is-complete. Every idea the user works on is in the project tree, with its parents and its places. Check: judged by the user at review.
-- sessions-know-where-they-are. A session started in any place knows, before its first prompt, which project it is in and what that serves. Check: a session started in a marked place shows that project's chain, from the place up to the system's why.
-- cranepm-points-to-the-why. Each project's why has one home, its own, and CranePM reaches it without holding a copy. Check: every project's pointer resolves to a GOVERNANCE.md in one of its own places.
+```{include} ../governance/project-tree/GOVERNANCE.md
+:start-after: Governance of CranePM project tree
+:heading-offset: 3
 ```
 
-Its trace, as the commit message carries it:
+#### Schedule
 
-```text
-- Intent cranepm-holds-the-project-tree pursues work-has-one-structure.
-- Intent places-know-their-project pursues work-has-one-structure.
-- Intent sessions-start-from-the-project-tree pursues work-has-one-structure.
-- Objective project-tree-is-true shows places-know-their-project.
-- Objective project-tree-is-complete shows cranepm-holds-the-project-tree.
-- Objective sessions-know-where-they-are shows sessions-start-from-the-project-tree.
-- Objective cranepm-points-to-the-why shows cranepm-holds-the-project-tree.
+[Governance source file](https://github.com/cranepm/cranepm/blob/main/governance/schedule/GOVERNANCE.md)
+
+```{include} ../governance/schedule/GOVERNANCE.md
+:start-after: Governance of CranePM schedule
+:heading-offset: 3
 ```
 
-```markdown
-# Governance of CranePM schedule
+#### What the two files show
 
-## Purpose
-- work-fits-real-limits. The user's work fits the resources that actually limit it, their attention, agent sessions and model usage, on one timeline that holds both their work and their life.
-
-## Intent
-- schedule-from-real-availability. The schedule is built from when the user and the agents can actually work, with work and life on one calendar.
-
-## Objectives
-- dates-hold. The user can trust the schedule's dates without re-checking them. Check: the engine's date-math tests pass (`make check` and the engine's mutation run).
-- today-shows-now. The Today view shows what to work on now, given deadlines, category targets and real availability. Check: on a small example worked out by hand, Today's order matches the hand-worked order.
-- known-shapes-plan-themselves. Work of a known shape, whose tasks and deadlines follow from a few dates, enters the schedule with all of them once the user enters those dates. Check: on a small example worked out by hand, a template and its anchor dates give the hand-worked tasks and deadlines.
-```
-
-Its trace, as the commit message carries it:
-
-```text
-- Intent schedule-from-real-availability pursues work-fits-real-limits.
-- Objective dates-hold shows schedule-from-real-availability.
-- Objective today-shows-now shows schedule-from-real-availability.
-- Objective known-shapes-plan-themselves shows schedule-from-real-availability.
-```
-
-- Each file holds one purpose, so every intent serves it without naming it (see [How the levels connect](#how-the-levels-connect)), and the trace still prints the link.
+- Each file holds one purpose, so every intent serves it without naming it (see [How the levels connect](#how-the-levels-connect)), and the trace the interview prints still writes the link.
 - The schedule holds one intent too, so each of its objectives shows that one.
 
 ### The principles at work
@@ -224,11 +140,11 @@ Its trace, as the commit message carries it:
 
 ### From CranePM's own history
 
-CranePM's governance has been revised sixteen times. These are real mistakes it made, and how each was fixed.
+CranePM's governance has been revised as its development has exposed problems. These are real mistakes it made, and how each was fixed.
 
 - **An objective with no check.**
   - Before: "Every task names the project goal it serves."
-  - After: "`tasks-name-goals`. Every task names the goal it serves. Check: no task in CranePM lacks one."
+  - After: "`tasks-name-goals`. Every task names the goal it serves. Check: every task in CranePM names a goal."
   - Why: an objective with no check shows nothing. The interview now refuses one. See [Governance flows down](#governance-flows-down).
 - **Trace links written into a statement.**
   - Before: "tasks-link-to-the-why. CranePM links every task to the goal it serves. Pursues: intent-carries."
@@ -253,7 +169,7 @@ CranePM's governance has been revised sixteen times. These are real mistakes it 
 - **A check nothing ran.**
   - Before: "Check: each commit that fixes an observed failure names its root cause and the level it fixed, and the maintainer's review finds no rule that answers a single case."
   - After: "Check: a fresh review of the fix commits reports no failure showing again once fixed, and no rule that answers a single case."
-  - Why: nothing ever ran the first half, and a check that asks the maintainer to review everything spends the attention the purpose protects. See [Make each objective checkable](#make-each-objective-checkable).
+  - Why (a later revision changed the check again, to the one in the file above): nothing ever ran the first half, and a check that asks the maintainer to review everything spends the attention the purpose protects. See [Make each objective checkable](#make-each-objective-checkable).
 - **A check pointing at something no reader can find.**
   - Before: "...by the decision method, reach the same outcome."
   - After: "...by the decision method (`method/decision-method.md`), reach the same outcome."

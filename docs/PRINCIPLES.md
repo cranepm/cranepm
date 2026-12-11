@@ -18,13 +18,13 @@ That each layer exposes only what the layer above needs is the working principle
 
 ## Decisions the maintainer holds
 
-A closed list. Each requires an ask that names the kind and carries the weighed alternatives and a recommendation.
+A closed list, beside the kinds of the working principle human-holds-the-why. Which choices of these kinds are the maintainer's, and how each reaches him, are that principle's line and guard (`method/working-principles.md`); a decision's record names its kind by the token beside it.
 
-- A change to the frontend contract once frozen, to the frontend's look, or a view beyond those the spec lists.
-- A change to the brand: display name, descriptor, tagline, CLI shorthand or technical name (`brand/README.md`).
-- A change to the meanings in the spec: its domain model, resources and availability, scheduling behavior and architecture's layers. A default the spec names is not one: it may change in a commit that records why.
-- A runtime dependency beyond the defaults.
-- Anything that would require reading the previous backend's code.
-- Setting work aside or changing scope: a new objective, or cancelling or deferring work. A task that serves an existing objective is an agent's to add or correct, with `cranepm add` and `cranepm edit`, placed under the goal it serves, traced and marked for the maintainer's review.
+- A change to the frontend contract once frozen (kind `contract`), to the frontend's look (kind `look`), or a view beyond those the spec lists (kind `view`).
+- A change to the brand (kind `brand`): display name, descriptor, tagline, CLI shorthand or technical name (`brand/README.md`).
+- A change to the meanings in the spec (kind `spec`): its domain model, resources and availability, scheduling behavior and architecture's layers. A default the spec names is not one: it may change in a commit that records why.
+- A runtime dependency beyond the defaults (kind `dependency`).
+- Anything that would require reading the previous backend's code (kind `backend`).
+- Setting work aside or changing scope (kind `scope`): a new objective, or cancelling or deferring work. A task that serves an existing objective is an agent's to add or correct, with `cranepm add` and `cranepm edit`, placed under the goal it serves and traced; a task the found-work flow holds (`method/found-work.md`) waits for the maintainer's acceptance.
 
 How a choice is traced is the decision method, `method/decision-method.md`, which traces it against the working principles, `method/working-principles.md`.

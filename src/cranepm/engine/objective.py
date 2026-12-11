@@ -8,7 +8,10 @@ finish. A new scheduling rule is a new term in `TIERS`, placed in its order.
   are counted as `engine.weeks` states, their one home. Shortfall is the target less
   the hours done in the data date's week and the hours placed in it from the data date on, never
   below zero; the objective weighs that week alone.
-- Each task's finish, last, keeps work as early as it can be and the schedule determined.
+- Each task's finish, last, keeps work as early as it can be. Schedules whose finishes sum the
+  same tie on it; the solver returns one of them, the same one for the same input
+  (`engine.pyjobshop_scheduler`, Deterministic); which one, with the project finishes it sets, may
+  differ once the model holds another task.
 """
 
 from collections.abc import Callable
@@ -74,7 +77,7 @@ def weekly_shortfall(tr: Translation, zone: tzinfo) -> LinearExprT | None:
                 for x in range(end):
                     tables[slots.name].append(tables[slots.name][-1] + slots.is_working(tr.dd + x))
             table, task = tables[slots.name], tr.tasks[i]
-            in_week = table[-1]  # pragma: no mutate (equivalent at table[-2]: the week's last slot, 23:45 in the human's zone, is never working for a task that counts, as a range ends by 23:45)
+            in_week = table[-1]
             clamped = tr.model.new_int_var(0, end, f"week start {i}")
             tr.model.add_min_equality(clamped, [task.start, end])
             before = tr.model.new_int_var(0, in_week, f"week slots before {i}")

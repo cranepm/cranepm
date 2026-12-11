@@ -21,7 +21,7 @@ from cranepm.cli.example import PLACEHOLDER, SMALL, example_zone, write_example
 
 PAPER = "0ga8bnxh"  # the fixture's project "Fixture paper" (contract/fixtures/README.md)
 TALK = "ta3jcmwy"  # the fixture's project "Fixture talk"
-ROOT = "xbsm4k8p"  # the fixture's root, "Fixture work", the parent of the paper and the talk
+FIXTURE_ROOT = "xbsm4k8p"  # the fixture's root, "Fixture work", the parent of the paper and the talk
 FIXTURE_ZONE = example_zone(SMALL).key  # the fixture's time zone, its human's, which its goldens show times in
 
 
@@ -31,7 +31,7 @@ def write_fixture_home(folder: Path) -> Path:
 
 
 @cache
-def scratch() -> Path:
+def run_scratch() -> Path:
     """One scratch folder for this test run, removed when the run ends."""
     folder = Path(tempfile.mkdtemp(prefix="cranepm-governance-"))
     atexit.register(shutil.rmtree, folder, True)
@@ -42,7 +42,7 @@ def scratch() -> Path:
 def fixture_home() -> Path:
     """The fixture's data home in this run's scratch folder, the example CranePM ships, loadable. Tests
     read it and never write it; a test that writes copies it first (datahome_builder.py)."""
-    return write_fixture_home(scratch() / "fixture")
+    return write_fixture_home(run_scratch() / "fixture")
 
 
 def fixture_golden(path: Path) -> str:
@@ -80,4 +80,4 @@ def scratch_governance(name: str, purpose: Iterable[tuple[str, str]], intent: It
                        objectives: Iterable[tuple[str, str, str]] = ()) -> str:
     """The pointer to a GOVERNANCE.md written in a new folder, named from `name`, in this run's scratch
     folder: each call has its own file, so two modules' projects of one id never share one."""
-    return str(write_governance(Path(tempfile.mkdtemp(prefix=f"{name}-", dir=scratch())), purpose, intent, objectives))
+    return str(write_governance(Path(tempfile.mkdtemp(prefix=f"{name}-", dir=run_scratch())), purpose, intent, objectives))

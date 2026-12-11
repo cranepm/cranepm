@@ -55,8 +55,8 @@ describe('project goal', () => {
     expect(screen.getByTestId('project-name')).toHaveStyle({ marginBottom: '4px' });
   });
 
-  it('shows nothing when the goal is empty', () => {
-    const noGoal = { ...project, goal: '' };
+  it('shows nothing when the goal is unread, its project not on this machine', () => {
+    const noGoal = { ...project, goal: null };
     withData(<ProjectCard project={noGoal} isSelected={false} />, { projects: [noGoal] });
     expect(screen.queryByTestId('project-goal')).not.toBeInTheDocument();
   });

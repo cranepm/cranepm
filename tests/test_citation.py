@@ -21,8 +21,9 @@ import pytest
 import yaml
 
 from public_copy import public_files
+from scratch_copy import plant, repository_copy
+from session_machine import REPO_ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 CITATION = "CITATION.cff"
 VERSION_SOURCE = "pyproject.toml"
 README = "README.md"
@@ -41,7 +42,7 @@ def version_problems(files: dict[str, Path]) -> list[str]:
 
 
 def test_the_citation_names_the_packages_version() -> None:
-    assert version_problems({name: ROOT / name for name in (CITATION, VERSION_SOURCE)}) == []
+    assert version_problems({name: REPO_ROOT / name for name in (CITATION, VERSION_SOURCE)}) == []
 
 
 def test_the_public_copy_cites_its_stamped_version() -> None:
@@ -50,8 +51,7 @@ def test_the_public_copy_cites_its_stamped_version() -> None:
 
 def test_plant_a_citation_of_another_version_is_found(tmp_path: Path) -> None:
     files = {name: tmp_path / name for name in (CITATION, VERSION_SOURCE)}
-    files[VERSION_SOURCE].write_text((ROOT / VERSION_SOURCE).read_text())
-    files[CITATION].write_text((ROOT / CITATION).read_text())
+    repository_copy(tmp_path, files)
     assert version_problems(files) == []  # the copy agrees before the plant
     package = tomllib.loads(files[VERSION_SOURCE].read_text())["project"]["version"]
     files[CITATION].write_text(files[CITATION].read_text().replace(f'version: "{package}"', 'version: "9.9.9"'))
@@ -108,7 +108,7 @@ def cited(root: Path) -> dict[str, Path]:
 
 
 def test_the_readme_and_the_manual_cite_the_citations_doi() -> None:
-    assert doi_problems(cited(ROOT)) == []
+    assert doi_problems(cited(REPO_ROOT)) == []
 
 
 def test_the_public_copy_cites_the_citations_doi() -> None:
@@ -121,19 +121,10 @@ PLANTED_DOI = "10.5281/zenodo.24761367"  # a DOI of one release, the likeliest t
 @pytest.fixture
 def copy(tmp_path: Path) -> dict[str, Path]:
     """A copy of CITATION.cff, the README and the manual's pages, which agree before any plant."""
-    files = {}
-    for name, path in cited(ROOT).items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        files[name] = tmp_path / name
-        files[name].write_text(path.read_text())
+    files = {name: tmp_path / name for name in cited(REPO_ROOT)}
+    repository_copy(tmp_path, files)
     assert doi_problems(files) == []
     return files
-
-
-def plant(path: Path, old: str, new: str, count: int = -1) -> None:
-    text = path.read_text()
-    assert old in text
-    path.write_text(text.replace(old, new, count))
 
 
 def concept(files: dict[str, Path]) -> str:

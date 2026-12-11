@@ -3,7 +3,9 @@
 Both take a node's fields as `field=value` words, in the field names of the node schema
 (contract/nodes.schema.json; cranepm/cli/nodes.py). A value is read by its field's type:
 
-- text fields (title, purpose, governance, parent, status, ...) take the value as written;
+- text fields (title, purpose, governance, parent, status, ...) take the value as written, except that a
+  governance pointer is recorded in its form that holds on every machine (`recorded_pointer`,
+  cranepm/cli/governance.py): a path of the home folder naming a GOVERNANCE.md in the workspace, relative to it;
 - numbers (hours, remaining_hours) and true/false fields (archived, attended) take that form;
 - lists of names (places, serves) take names joined by commas: `serves=a,b`;
 - `dependencies` takes predecessors joined by commas, each with an optional lag in working
@@ -14,17 +16,23 @@ Both take a node's fields as `field=value` words, in the field names of the node
 project in place, keeping its id and its children: a field the new kind does not allow is removed by
 naming it with no value, and the edit is refused until the node fits its kind. `cranepm add` draws a
 fresh id; a new task's status is not started unless given. Every change is checked before it is
-written (`checked_nodes`): the node schema and the tree always, and when the data home loads, all of
-`cranepm load` and one engine run; the file is written in its canonical form, and the change is
+written, against the data home as it will be once written (`checked_nodes`): the node schema and the tree
+always, and when the data home then loads, all of `cranepm load` and one engine run; a data home that does not
+load takes a change while it waits on a project's governance or its root, checked but for those and saying so,
+and otherwise a change that mends one of its breaks and adds none, naming what stays broken; the file is written
+in its canonical form, and the change is
 committed in the data home, alone, as `chore(<id>): added, <title>` or `chore(<id>): edited, <title>`
 (`subject`), the fields an edit changed and the `--note` in its body (`commit_node`,
-cranepm/cli/datahome.py).
+cranepm/cli/datahome.py). A purpose written that holds a record's line, a finding or a choice taken for review,
+is refused, naming the line and where it belongs (`checked_purpose`).
 """
 
 import json
+import re
 from collections.abc import Iterable, Sequence
 from typing import Any
 
+from cranepm.cli.commits import ADDING_SUBJECT, DECISION_ACTS, DECISION_KEY, FIELD_SEPARATOR, LEGACY_REVIEW_KEY
 from cranepm.cli.datahome import new_id
 from cranepm.cli.inputs import InputError
 from cranepm.cli.nodes import KINDS, line_problems, models, named
@@ -158,4 +166,28 @@ def changed_fields(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
 def subject(before: dict[str, Any] | None, after: dict[str, Any]) -> str:
     """The data home's commit subject for an add (`before` None) or an edit, in the form `cranepm status`
     writes (cranepm/cli/status.py): `chore(<id>): added, <title>` or `chore(<id>): edited, <title>`."""
-    return f"chore({after['id']}): {'added' if before is None else 'edited'}, {after['title']}"
+    if before is None:
+        return ADDING_SUBJECT.format(id=after['id'], title=after['title'])
+    return f"chore({after['id']}): edited, {after['title']}"
+
+
+# What a purpose holds that belongs in a decision's record: a choice taken for review, by the record's Decision or
+# the older key, or a finding, labelled so. A purpose holds the task's why; a finding or a choice taken for review
+# goes in the record of the commit or the note that makes it, which the task's brief points to.
+RECORD_IN_PURPOSE = re.compile(rf"\b{re.escape(LEGACY_REVIEW_KEY)} *:|\b{DECISION_KEY} *: *(?:{'|'.join(DECISION_ACTS)})"
+                               rf" *{re.escape(FIELD_SEPARATOR.strip())}|\bFindings? *[:(]")
+
+
+def checked_purpose(before: dict[str, Any] | None, after: dict[str, Any]) -> None:
+    """Refuse an add, or an edit of the purpose, whose purpose holds what belongs in a record (RECORD_IN_PURPOSE),
+    naming the line that holds it and where it belongs; an edit that keeps the purpose as it was is not refused for
+    it, so a purpose written before this check takes other edits."""
+    purpose = after.get("purpose")
+    if not isinstance(purpose, str) or (before is not None and before.get("purpose") == purpose):
+        return
+    line = next((line.strip() for line in purpose.splitlines() if RECORD_IN_PURPOSE.search(line)), None)
+    if line is None:
+        return
+    raise InputError(f"{named(after)}: its purpose holds the line {line!r}, which belongs in the record of the commit or "
+                     "the note that makes it, given with --note or in the commit that closes the task; a purpose holds "
+                     "the task's why alone")

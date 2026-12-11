@@ -14,11 +14,10 @@ from pathlib import Path
 
 import pytest
 
-from session_machine import users_own
+from session_machine import REPO_ROOT, SOURCE, users_own
 from test_no_user_data import data_home
 
-ROOT = Path(__file__).resolve().parents[1]
-SCANNED = (ROOT / "src", ROOT / "frontend" / "src")
+SCANNED = (Path(SOURCE), REPO_ROOT / "frontend" / "src")
 SUFFIXES = {".py", ".ts", ".tsx"}
 
 

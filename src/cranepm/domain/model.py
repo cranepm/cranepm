@@ -7,7 +7,7 @@ on the 15-minute grid.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 import re
 
@@ -25,6 +25,9 @@ class Status(StrEnum):
     IN_PROGRESS = "in_progress"
     DONE = "done"
     CANCELLED = "cancelled"
+
+
+OPEN_STATUSES = (Status.NOT_STARTED, Status.IN_PROGRESS)  # a task whose work is still to do
 
 
 class DeadlineKind(StrEnum):
@@ -170,7 +173,9 @@ class Project:
     `parent` is the id of the one node it is part of, a project or a group, for every project but
     the root, whose parent is None (`check_tree`);
     `places` are the folders its work lives in, each a path relative to the workspace, where a marker
-    names this project.
+    names this project. `on_this_machine` is false for a project whose GOVERNANCE.md lies in a folder
+    absent from this machine, a repository it never cloned: its governance is unread, so it holds no
+    statement, its goal is empty, and its tasks' objectives are not checked against it.
     """
 
     id: str
@@ -186,10 +191,14 @@ class Project:
     governance_path: str = ""
     parent: str | None = None
     places: tuple[str, ...] = ()
+    on_this_machine: bool = True
 
     def __post_init__(self) -> None:
         _require_id("project id", self.id)
         where = f"project {self.id}"
+        if not self.on_this_machine and (self.goal or self.purpose or self.intent or self.objectives
+                                         or self.scope_in or self.scope_open):
+            raise DomainError(f"{where} is not on this machine, so its governance is unread and it holds none")
         if self.parent is not None:
             _require_id(f"{where}: parent", self.parent)
         if self.parent == self.id:
@@ -240,7 +249,10 @@ class Task:
     estimate); `usage` is its estimated consumption of budget resources, absent counting as
     zero; its actual dates and remaining hours follow its status. `serves` names the statement
     slugs of its nearest project's objectives the task serves, so a decision trace can cite
-    them; an open task whose nearest project's governance has objectives names at least one.
+    them; an open task whose nearest project's governance has objectives names at least one, each
+    an objective that governance holds now. A done or cancelled task keeps what it served, which
+    its commits record with the governance's blob, and is not checked against the objectives the
+    governance holds now (`State`).
     """
 
     id: str
@@ -333,9 +345,29 @@ class Resource:
                               f"got {self.attended_share}")
 
 
+DAY_END = time(0)
+"""A range's end at the day's end, the next day's midnight: held as 00:00, which no other end can be, and
+written `"24:00"`."""
+DAY_END_TEXT = "24:00"
+
+
+def _clock(text: str, is_end: bool) -> time:
+    """A range bound from its `"HH:MM"` text: 24:00 ends a day, read alike on every Python, and only ends a range."""
+    if text[:2] != DAY_END_TEXT[:2]:
+        value = time.fromisoformat(text)
+        if is_end and value == DAY_END:
+            raise DomainError(f"a time range ends at {text}, the day's start; the day's end is {DAY_END_TEXT}")
+        return value
+    if time.fromisoformat("00" + text[2:]) != time(0):
+        raise DomainError(f"{text} lies past the day's end, {DAY_END_TEXT}")
+    if not is_end:
+        raise DomainError(f"a time range cannot start at {text}, the day's end; the next day starts at 00:00")
+    return DAY_END
+
+
 @dataclass(frozen=True)
 class TimeRange:
-    """A local time range within one day, on the 15-minute grid."""
+    """A local time range within one day, on the 15-minute grid. An end of `DAY_END` runs to the day's end."""
 
     start: time
     end: time
@@ -344,8 +376,22 @@ class TimeRange:
         for t in (self.start, self.end):
             if t.tzinfo is not None or t.second or t.microsecond or t.minute % 15:
                 raise DomainError(f"time range bounds must be local times on the 15-minute grid, got {t}")
-        if self.end <= self.start:
+        if self.end != DAY_END and self.end <= self.start:
             raise DomainError(f"time range ends at or before it starts: {self.start} to {self.end}")
+
+    @classmethod
+    def from_text(cls, start: str, end: str) -> "TimeRange":
+        """A range from its bounds' `"HH:MM"` text, whose end may be 24:00, the day's end."""
+        return cls(_clock(start, is_end=False), _clock(end, is_end=True))
+
+    def text(self) -> tuple[str, str]:
+        """The range's bounds as `"HH:MM"` text, which `from_text` reads back."""
+        return self.start.strftime("%H:%M"), DAY_END_TEXT if self.end == DAY_END else self.end.strftime("%H:%M")
+
+    def on(self, day: date, zone: tzinfo) -> tuple[datetime, datetime]:
+        """The range's start and end on a local day, in `zone`; the day's end is the next day's midnight."""
+        end_day = day + timedelta(days=1) if self.end == DAY_END else day
+        return datetime.combine(day, self.start, tzinfo=zone), datetime.combine(end_day, self.end, tzinfo=zone)
 
 
 @dataclass(frozen=True)
@@ -449,6 +495,10 @@ class State:
     entered. `archived` holds every archived node: each node that carries the archived flag, and every
     node beneath one, archived with it, a fact derived from the tree and written into no node.
 
+    The checks of each task, against its project's objectives, the registries, the resources and
+    the tasks it depends on, name every break, a line each, in one error, so each can be mended in
+    one pass and a change that mends one is seen to (cranepm/cli/datahome.py `checked_nodes`).
+
     `at_risk_float_hours` is the threshold health reads: an open task whose total float is below it,
     in working hours, is at risk; 8 by default.
     """
@@ -494,30 +544,30 @@ class State:
         for a in self.availabilities:
             if a.resource_id not in resource_ids:
                 raise DomainError(f"availability names unknown resource {a.resource_id!r}")
+        problems: list[str] = []  # every task's break, a line each, so each is named and each mend is seen
         for t in self.tasks:
-            nearest = project_of[t.id]
-            for objective in t.serves:
-                if objective not in projects[nearest].objective_ids:
-                    raise DomainError(f"{t.id}: serves {objective}, which is not an objective of project "
-                                      f"{nearest}, its nearest project")
+            nearest = projects[project_of[t.id]]
+            if t.status in OPEN_STATUSES and nearest.on_this_machine:
+                problems += [f"{t.id}: serves {objective}, which is not an objective of project {nearest.id}, its "
+                             "nearest project" for objective in t.serves if objective not in nearest.objective_ids]
             if t.type not in type_names:
-                raise DomainError(f"{t.id}: task type {t.type!r} is not registered")
+                problems.append(f"{t.id}: task type {t.type!r} is not registered")
             owner = resources.get(t.owner)
             if owner is None:
-                raise DomainError(f"{t.id}: unknown owner {t.owner!r}")
-            if owner.kind is not ResourceKind.RENEWABLE:
-                raise DomainError(f"{t.id}: owner {t.owner!r} is a budget, not a resource a task can occupy")
+                problems.append(f"{t.id}: unknown owner {t.owner!r}")
+            elif owner.kind is not ResourceKind.RENEWABLE:
+                problems.append(f"{t.id}: owner {t.owner!r} is a budget, not a resource a task can occupy")
             for u in t.usage:
                 budget = resources.get(u.resource)
                 if budget is None:
-                    raise DomainError(f"{t.id}: usage of unknown resource {u.resource!r}")
-                if budget.kind is not ResourceKind.BUDGET:
-                    raise DomainError(f"{t.id}: usage names {u.resource!r}, which is not a budget resource")
-            for dep in t.dependencies:
-                if dep.predecessor not in task_ids | group_ids:
-                    raise DomainError(f"{t.id}: unknown predecessor {dep.predecessor!r}; a predecessor is a task "
-                                      "or a group")
-        _check_serves_required(projects, self.tasks, project_of)
+                    problems.append(f"{t.id}: usage of unknown resource {u.resource!r}")
+                elif budget.kind is not ResourceKind.BUDGET:
+                    problems.append(f"{t.id}: usage names {u.resource!r}, which is not a budget resource")
+            problems += [f"{t.id}: unknown predecessor {dep.predecessor!r}; a predecessor is a task or a group"
+                         for dep in t.dependencies if dep.predecessor not in task_ids | group_ids]
+        problems += _serves_required(projects, self.tasks, project_of)
+        if problems:
+            raise DomainError("\n".join(problems))
 
 
 class NodeKind(StrEnum):
@@ -611,14 +661,14 @@ def _nodes_above(links: Mapping[str, str | None]) -> dict[str, frozenset[str]]:
     return above
 
 
-def _check_serves_required(projects: Mapping[str, Project], tasks: tuple[Task, ...],
-                           project_of: Mapping[str, str]) -> None:
-    """Every open task whose nearest project's governance has objectives names the objectives it
-    serves; a task is open when not started or in progress. Fails naming every such task with its
-    title, a line each."""
+def _serves_required(projects: Mapping[str, Project], tasks: tuple[Task, ...],
+                     project_of: Mapping[str, str]) -> list[str]:
+    """Every open task whose nearest project's governance has objectives names the objectives it serves. The lines
+    naming each that names none, with its title, after a line saying why; none when there are none."""
     missing = [t for t in tasks if projects[project_of[t.id]].objectives and not t.serves
-               and t.status in (Status.NOT_STARTED, Status.IN_PROGRESS)]
-    if missing:
-        raise DomainError("serves is required: an open task whose nearest project's governance has objectives "
-                          "names the objectives it serves, and these name none:\n"
-                          + "\n".join(f"{t.id}  {t.title} (project {project_of[t.id]})" for t in missing))
+               and t.status in OPEN_STATUSES]
+    if not missing:
+        return []
+    return ["serves is required: an open task whose nearest project's governance has objectives names the "
+            "objectives it serves, and these name none:",
+            *(f"{t.id}  {t.title} (project {project_of[t.id]})" for t in missing)]

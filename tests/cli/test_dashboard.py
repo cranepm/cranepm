@@ -9,7 +9,6 @@ import json
 import os
 import signal
 import subprocess
-import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,12 +19,10 @@ import pytest
 
 from cranepm import TECHNICAL_NAME
 from cranepm.cli import dashboard
-from cranepm.cli.datahome import DATA_KEY, settings_path
 from cranepm.cli.inputs import InputError
-from conftest import scratch_workspace_line
-from datahome_builder import commit_all, records, write_data_home
+from conftest import cranepm_program, as_program, settings_naming
+from datahome_builder import committed_data_home, records
 
-ROOT = Path(__file__).resolve().parents[2]
 INDEX = "<!doctype html><title>views</title>"
 SCRIPT = "export const shown = true;"
 RUN = """
@@ -87,15 +84,13 @@ def test_views_not_built_are_refused_naming_the_build(tmp_path: Path) -> None:
 @pytest.fixture()
 def planned(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     """A scratch data home the settings name, committed, and the env a command runs in; returns both."""
-    home = write_data_home(tmp_path / "data")
-    commit_all(home, "fixture as a data home")
-    settings_path().write_text(f'{DATA_KEY} = "{home}"\n' + scratch_workspace_line())
-    return home, {**os.environ, "XDG_DATA_HOME": str(tmp_path / "share"), "PYTHONPATH": str(ROOT / "src")}
+    home = settings_naming(committed_data_home(tmp_path / "data"))
+    return home, {**os.environ, "XDG_DATA_HOME": str(tmp_path / "share")}
 
 
 def started(views: Path, env: dict[str, str], *args: str, browser: bool = False) -> subprocess.Popen[str]:
-    command = [sys.executable, "-c", RUN, str(views), "dashboard", *([] if browser else ["--no-browser"]), *args]
-    return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, cwd=ROOT)
+    command = [*cranepm_program(RUN), str(views), "dashboard", *([] if browser else ["--no-browser"]), *args]
+    return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
 
 
 def lines(process: subprocess.Popen[str], count: int, within: float = 60) -> list[str]:
@@ -110,6 +105,7 @@ def lines(process: subprocess.Popen[str], count: int, within: float = 60) -> lis
     return list(read)
 
 
+@as_program  # the subject is the command's process, served until it is stopped
 def test_the_command_says_each_step_writes_the_data_file_serves_it_and_says_it_stopped(
         views: Path, planned: tuple[Path, dict[str, str]], tmp_path: Path) -> None:
     """Each step that can take time is said before it runs, so the command never looks hung (t4sk0009)."""
@@ -139,6 +135,7 @@ def test_the_command_says_each_step_writes_the_data_file_serves_it_and_says_it_s
         process.wait(timeout=10)
 
 
+@as_program  # the subject is the command's process, served until it is stopped
 def test_a_failed_step_is_named_with_its_reason(views: Path, planned: tuple[Path, dict[str, str]]) -> None:
     home, env = planned
     (home / "user.toml").write_text("not = [toml\n")  # newer than the store, so the plan is read again
@@ -150,6 +147,7 @@ def test_a_failed_step_is_named_with_its_reason(views: Path, planned: tuple[Path
     assert "user.toml" in err
 
 
+@as_program  # the subject is the command's process, served until it is stopped
 def test_the_browser_is_opened_after_saying_so_and_before_the_address(
         views: Path, planned: tuple[Path, dict[str, str]], tmp_path: Path) -> None:
     """The browser is a scratch script that records the address it is given, named by its absolute path in

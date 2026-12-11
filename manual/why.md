@@ -1,0 +1,72 @@
+# Why CranePM
+
+The value of work lies in what it accomplishes. As more work is entrusted to AI, the challenge is to carry your intent into the finished work without requiring your attention at every step.
+
+CranePM externalizes the grounds of human judgment into a persistent framework that agents can reason from. Governance expresses what the work is for; the decision method puts those grounds to work in choices; planning and execution carry the choices into action. The architecture is designed to let you delegate the exercise of judgment while retaining authority over the work.
+
+## Purpose governs the work
+
+Each project establishes what it exists to accomplish: its purpose, intent and objectives. Each task names an objective of its project; CranePM checks those references when it reads or changes the plan. Projects form a tree, and each project's governance is written so that its more specific purpose serves the work above it. [Write your governance](governance.md) explains how this structure gives decisions their grounds.
+
+## Authority is distinct from execution
+
+You hold authority over what the work means. The decision method directs agents to derive choices from the governance, principles and evidence you have established. This makes the grounds of a decision reusable: an agent can reason from them, and you can examine the reasoning when your judgment is needed. Where a choice only needs to conform to established principles, the method directs the agent to take it. Where a choice belongs to you, it directs the agent to take it for your review if the principles settle it, or ask you if they leave it open. An irreversible action is asked about before it is taken. A conflict between your answer and the governance returns for resolution, rather than making either the answer or the governance disappear.
+
+```mermaid
+flowchart TD
+    Q["Choice arises in the work"] --> G["Trace to governance, principles and evidence"]
+    G --> B{"Grounds and principles settle the choice?"}
+    B -->|No grounds| O["Record open question"]
+    B -->|Governance or principle gap| H["Human settles the gap"]
+    B -->|Alternatives can be weighed| A{"Whose decision?"}
+    A -->|Conformance| T["Agent takes the choice"]
+    A -->|Human kind, settled and reversible| R["Take for human review"]
+    A -->|Human kind, open or irreversible| U["Ask the human"]
+    H --> G
+    U --> X["Re-trace the answer"]
+    X -->|Conflict| U
+    X -->|Agrees| T
+    R --> T
+    R -.->|Revision at review| X
+    T --> V["Carry into work, check, record decision"]
+    V -.->|Later choice draws on settled content| G
+```
+
+The diagram follows the reasoning method agents are instructed to apply. The [decision method](decision-method.md) gives the complete flow, including the criteria for finishing work. Decision records preserve the reasoning for review; [Evaluating CranePM](claims.md) explains how those records and their checks support evaluation.
+
+## Execution fits real resources
+
+Governed work still has to fit the time and resources available. CranePM schedules tasks against human availability, agent capacity, dependencies and deadlines. Working hours, recurring commitments and availability exceptions let you represent work and life on one timeline. Budget tracking complements the time-based schedule by reporting expenditure and overruns.
+
+The schedule establishes which tasks can start and when. It is distinct from the reasoning that establishes what those tasks mean and from the checks that govern how their work is carried out. [Configure](configure.md) describes the inputs currently supported; [Try the example](example.md) shows how to interpret the schedule.
+
+```mermaid
+flowchart TD
+    P["Governance and task plan"] --> S["Schedule: time, capacity, dependencies, deadlines"]
+    S --> B["Task brief and claimed run"]
+    B --> W["Lead or configured session dispatches worker"]
+    W --> D["Worker carries task in its worktree"]
+    D --> C["Decisions and work recorded in commits"]
+    D --> F{"Additional work found?"}
+    F -->|In scope| P
+    F -->|Outside its task's scope or hours cap| H["Wait for human acceptance"]
+    H -->|Accepted| P
+    C --> M{"Branch integration check"}
+    M -->|Pass| L["Land on main and record completion"]
+    M -->|Fail| D
+    L --> P
+```
+
+The diagram shows the current Claude Code execution architecture. Dispatch and the shell write boundary require their respective configuration; worker tests before handoff are instructed, while the integration check can refuse a merge. The [execution guide](onboard.md#sessions-start-from-the-project) describes the controls, including stop and halt, and their limits.
+
+## Continuity resides in the work
+
+The plan and the files of each project carry the state of the work. A session in an onboarded place can obtain its project's context and a task's work order. Task commits record progress; decision records, governance and project files preserve what has been settled. A later session can read this state instead of relying on the previous conversation. This makes the work itself the handoff between sessions, with the objective that a fresh session can take up the next step without re-deriving what was settled.
+
+## Settled decisions inform subsequent decisions
+
+Under the decision method, a settled choice becomes part of the work. Its reasoning, when recorded, becomes available to subsequent sessions alongside the governance and project history. Instead of supplying the same judgment again, you establish grounds from which an agent can reason about the next choice. CranePM is designed to extend what can be delegated as that knowledge accumulates, while preserving your authority over its meaning.
+
+## Attention returns to the purpose
+
+CranePM is built so that what you intend carries through to the finished work and working with AI costs you less of your attention over time. The contribution is the connection between governance, reasoning, planning, execution and persistent knowledge: you direct the work by establishing what matters and the grounds for choices, not by supplying every step of its execution. [Evaluating CranePM](claims.md) sets out the questions this architecture makes possible to investigate; [Validation](validation.md) reports the scheduling evidence.

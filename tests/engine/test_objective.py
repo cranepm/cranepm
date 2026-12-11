@@ -2,40 +2,32 @@
 hours in it, counted in quarter slots (four to a slot, so the attended share stays whole), and their
 share among categories when they exceed the working hours there; and the translation's breaks."""
 
-from datetime import datetime, time, timezone
-from zoneinfo import ZoneInfo
+from datetime import timezone
 
 from cranepm.domain.model import (
-    Availability, Category, Dependency, Project, Resource, ResourceKind, State, Status, Task, TimeRange,
+    Availability, Category, Dependency, Project, State, Status, Task, TimeRange,
 )
 from cranepm.engine.critical_path import _Run
 from cranepm.engine.objective import done_slots, share, week_of, weekly_shortfall
 from cranepm.engine.slots import ResourceSlots, slot_floor
 from cranepm.engine.translation import Translation, breaks, longest_spans
 from registries import TASK_TYPES
+from state_builder import AGENTS, AROUND_THE_CLOCK, EVERY_DAY, HUMAN, NY, WEEKDAYS, ZONES, task, utc
 
-NY = ZoneInfo("America/New_York")
-WEEKDAYS = tuple((TimeRange(time(9), time(17)),) if d < 5 else () for d in range(7))
-THE_HUMAN = Availability("human", "America/New_York", WEEKDAYS)
-
-
-def utc(text: str) -> datetime:
-    return datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
+THE_HUMAN = Availability("human", NY.key, WEEKDAYS)
 
 
 def started(ident: str, hours: float, remaining: float, since: str) -> Task:
-    return Task(ident, ident.split("-")[0], ident, "Why.", "Done.", "code", Status.IN_PROGRESS, "human", hours=hours,
-                remaining_hours=remaining, actual_start=utc(since))
+    return task(ident, hours, status=Status.IN_PROGRESS, remaining_hours=remaining, actual_start=utc(since))
 
 
 def translation(*tasks: Task, data_date: str, the_human: Availability = THE_HUMAN) -> Translation:
     projects = (Project("a", "A", "Goal.", "research"), Project("b", "B", "Goal.", "service"))
-    resources = (Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1),
-                 Resource("agents", "Agents", ResourceKind.RENEWABLE, "sessions", 5))
-    state = State(projects, tasks, resources, (the_human, Availability("agents", "America/New_York", WEEKDAYS)),
+    resources = (HUMAN, AGENTS)
+    state = State(projects, tasks, resources, (the_human, Availability("agents", NY.key, WEEKDAYS)),
                   categories=(Category("research", weekly_target_hours=8), Category("service", weekly_target_hours=8)),
                   task_types=TASK_TYPES)
-    return Translation(_Run(state, utc(data_date), {"America/New_York": NY}, "human"))
+    return Translation(_Run(state, utc(data_date), ZONES, "human"))
 
 
 # ----- the week -----
@@ -136,10 +128,20 @@ def test_only_open_tasks_with_work_place_hours_in_the_week() -> None:
 
 def test_the_slot_at_the_weeks_opening_counts() -> None:
     # The user works around the clock here: 4 h done from Sunday 22:00 to Monday 02:00 New York, 2 h in the week.
-    always = Availability("human", "America/New_York", tuple((TimeRange(time(0), time(23, 45)),) for _ in range(7)),
-                          holidays=None)
+    always = Availability("human", NY.key, AROUND_THE_CLOCK, holidays=None)
     tr = translation(done("a-1", 4, "2026-11-16T03:00", "2026-11-16T07:00"), data_date="2026-11-16T15:00", the_human=always)
     assert done_slots(tr, week_of(tr.dd, NY)[0]) == {"research": 8 * 4}
+
+
+def test_a_range_to_24_00_on_sunday_puts_the_weeks_last_slot_in_the_week() -> None:
+    # Sunday 22 November 23:00 New York, 04:00Z on Monday: the week's last four slots, 23:00 to 24:00, are the user's.
+    to_the_end = Availability("human", NY.key, tuple((TimeRange.from_text("00:00", "24:00"),) for _ in range(7)),
+                              holidays=None)
+    tr = translation(Task("a-1", "a", "a-1", "Why.", "Done.", "code", Status.NOT_STARTED, "human", hours=2),
+                     data_date="2026-11-23T04:00", the_human=to_the_end)
+    weekly_shortfall(tr, NY)
+    assert {v.name: list(v.domain) for v in tr.model.proto.variables if v.name.startswith("week slots")} == {
+        "week slots before a-1": [0, 4], "week slots through a-1": [0, 4]}
 
 
 def test_share_gives_the_slot_left_to_the_largest_remainder_not_the_first_name() -> None:
@@ -169,8 +171,7 @@ def test_breaks_are_the_runs_of_slots_the_resource_does_not_work() -> None:
 
 
 def test_plant_breaks_of_a_resource_working_every_hour_are_empty() -> None:
-    always = Availability("human", "America/New_York", tuple((TimeRange(time(0), time(23, 45)),) for _ in range(7)),
-                          holidays=None)
+    always = Availability("human", NY.key, AROUND_THE_CLOCK, holidays=None)
     assert breaks(ResourceSlots(always, NY), slot_floor(utc("2026-11-20T14:00")), 40) == []
 
 
@@ -196,7 +197,7 @@ def test_the_proven_horizon_adds_every_task_and_lag_between_modelled_tasks_at_it
     # a lag from a done task that the earliest start already holds; a-3, the agents' two hours, follows a-2 after one
     # hour on the agents' slots. The bound: the latest earliest start, plus a-2's and a-3's work and a-3's lag, each
     # at its longest span over the window the bound reaches, found here by trying every start.
-    every_day = Availability("human", "America/New_York", tuple((TimeRange(time(9), time(17)),) for _ in range(7)))
+    every_day = Availability("human", NY.key, EVERY_DAY)
     a2 = Task("a-2", "a", "a-2", "Why.", "Done.", "code", Status.NOT_STARTED, "human", hours=4,
               dependencies=(Dependency("a-1", 2),))
     a3 = Task("a-3", "a", "a-3", "Why.", "Done.", "code", Status.NOT_STARTED, "agents", hours=2,

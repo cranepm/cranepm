@@ -7,48 +7,29 @@ York. Worked by hand on the CPM pass: a-1 (10 h of research) runs Tuesday and We
 runs to Thursday 13:00 and b-1 to Thursday 17:00, 24 hours past its deadline.
 """
 
-from datetime import datetime, time, timezone
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
+from functools import partial
 
-from cranepm.domain.model import (
-    Availability, Category, Deadline, DeadlineKind, Dependency, Project, Resource, ResourceKind, State, Status, Task,
-    TimeRange,
-)
+from cranepm.domain.model import Availability, State
 from cranepm.engine.critical_path import CpmScheduler
 from cranepm.engine.whatif import FinishMoved, WeekMoved, WhatIf, what_if
-from registries import TASK_TYPES
+from state_builder import AGENTS, HUMAN, NY, WEEKDAYS, ZONES, state as built_state, task, utc
 
-NY = ZoneInfo("America/New_York")
-WEEKDAYS = tuple((TimeRange(time(9), time(17)),) if d < 5 else () for d in range(7))
 DATA_DATE = datetime(2026, 11, 17, 14, tzinfo=timezone.utc)
-
-
-def utc(text: str) -> datetime:
-    return datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
-
-
-def task(ident: str, hours: float, after: str | None = None, deadline: str | None = None, owner: str = "human") -> Task:
-    return Task(ident, ident.split("-")[0], ident, "Why.", "Done.", "code", Status.NOT_STARTED, owner, hours=hours,
-                dependencies=() if after is None else (Dependency(after),),
-                deadline=None if deadline is None else Deadline(utc(deadline), DeadlineKind.HARD))
-
-
-def state(*tasks: Task) -> State:
-    return State((Project("a", "A", "Goal.", "research"), Project("b", "B", "Goal.", "service")), tasks,
-                 (Resource("human", "Alex", ResourceKind.RENEWABLE, "hours", 1),
-                  Resource("agents", "Agents", ResourceKind.RENEWABLE, "sessions", 5)),
-                 (Availability("human", "America/New_York", WEEKDAYS), Availability("agents", "America/New_York", WEEKDAYS)),
-                 categories=(Category("research"), Category("service")), task_types=TASK_TYPES)
+state = partial(built_state, project_category={"b": "service"},
+                resources=(HUMAN, AGENTS),
+                availabilities=(Availability("human", NY.key, WEEKDAYS),
+                                Availability("agents", NY.key, WEEKDAYS)))
 
 
 def tried(before: State, after: State) -> WhatIf:
     schedule = CpmScheduler().schedule
-    return what_if(before, schedule(before, DATA_DATE, {"America/New_York": NY}),
-                   after, schedule(after, DATA_DATE, {"America/New_York": NY}))
+    return what_if(before, schedule(before, DATA_DATE, ZONES),
+                   after, schedule(after, DATA_DATE, ZONES))
 
 
-BEFORE = state(task("a-1", 10), task("b-1", 4, "a-1", "2026-11-18T22:00"))
-LONGER = state(task("a-1", 20), task("b-1", 4, "a-1", "2026-11-18T22:00"))
+BEFORE = state(task("a-1", 10), task("b-1", 4, after="a-1", deadline="2026-11-18T22:00"))
+LONGER = state(task("a-1", 20), task("b-1", 4, after="a-1", deadline="2026-11-18T22:00"))
 
 
 def test_finish_dates_that_moved_each_before_and_after() -> None:
@@ -70,7 +51,7 @@ def test_tasks_newly_missing_come_most_hours_past_first() -> None:
 
 
 def test_plant_a_task_already_missing_its_deadline_is_not_newly_missing() -> None:
-    assert tried(LONGER, state(task("a-1", 24), task("b-1", 4, "a-1", "2026-11-18T22:00"))).newly_will_miss == ()
+    assert tried(LONGER, state(task("a-1", 24), task("b-1", 4, after="a-1", deadline="2026-11-18T22:00"))).newly_will_miss == ()
     # a-0 misses Tuesday 09:30 by half an hour at 1 h, and by an hour and a half at 2 h: missing already.
     assert tried(state(task("a-0", 1, deadline="2026-11-17T14:30")),
                  state(task("a-0", 2, deadline="2026-11-17T14:30"))).newly_will_miss == ()
@@ -99,7 +80,7 @@ def test_nothing_changed_moves_nothing() -> None:
     assert (found.finishes, found.newly_will_miss, found.weeks) == ((), (), ())
 
 
-LONGEST = state(task("a-1", 40), task("b-1", 4, "a-1", "2026-11-18T22:00"))
+LONGEST = state(task("a-1", 40), task("b-1", 4, after="a-1", deadline="2026-11-18T22:00"))
 
 
 def test_a_week_only_the_changed_schedule_reaches_has_no_free_hours_before() -> None:
@@ -123,6 +104,6 @@ def test_a_week_only_agents_work_in_is_listed_with_the_humans_free_hours() -> No
 
 def test_hours_moved_between_categories_show_though_the_free_hours_hold() -> None:
     # 6 h of research and 8 of service in place of 10 and 4: 14 h placed either way, 18 free.
-    swapped = state(task("a-1", 6), task("b-1", 8, "a-1", "2026-11-18T22:00"))
+    swapped = state(task("a-1", 6), task("b-1", 8, after="a-1", deadline="2026-11-18T22:00"))
     assert tried(BEFORE, swapped).weeks == (WeekMoved(utc("2026-11-16T05:00"), {"research": (10, 6), "service": (4, 8)},
                                                       (18, 18)),)

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cranepm"
-version = "2026.12.2.4"
+version = "2026.12.11.1"
 description = "Purpose-driven project management and execution"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -31,6 +31,8 @@ Documentation = "https://docs.cranepm.org"
 dev = [
   "pytest",
   "pytest-xdist",
+  # make test-affected: the tests a change reaches, from what each test ran the last time.
+  "pytest-testmon",
   "hypothesis",
   "jsonschema",
   "mypy",
@@ -64,10 +66,14 @@ packages = ["src/cranepm"]
 [tool.hatch.build.hooks.custom]
 
 [tool.hatch.build.targets.sdist]
-only-include = ["src", "LICENSE", "README.md", "hatch_build.py"]
+only-include = ["src", "LICENSE", "README.md", "hatch_build.py", "method/working-principles.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "release"]
+# The environment's editable install points at main's src, so a worktree's own src goes first on the path:
+# any pytest run in a tree tests that tree's code, as the Makefile's PYTHONPATH does for its targets. The tests'
+# shared homes (tests/conftest.py names them) are on the path for every test file.
+pythonpath = ["src", "tests"]
 addopts = "-q"
 
 [tool.mypy]
@@ -91,7 +97,10 @@ only_mutate = ["src/cranepm/engine/*"]
 # OBJC_DISABLE_INITIALIZE_FORK_SAFETY, without which a forked worker importing numpy aborts. Forked from
 # mutmut's main process instead, three runs of one engine reported 25, 89 and 0 survivors.
 process_isolation = "forkserver"
-also_copy = ["contract/"]
+# The folders beside tests/ that the selected suites read: contract/ its schemas; method/ the plugin's hook settings,
+# which tests/repository_files.py reads as conftest imports it, so without it no test collects; docs/ the spec,
+# whose Ready tests/engine/test_critical_path.py checks the engine against.
+also_copy = ["contract/", "method/", "docs/"]
 # The suites that exercise the engine in-process. The CLI subprocess and tool-running tests
 # (the CLI, import layers, mypy, model generation) run the installed package or a tool,
 # not the mutants, so they cannot kill a mutant.

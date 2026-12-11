@@ -7,11 +7,6 @@ Settings live in `$XDG_CONFIG_HOME/cranepm/config.toml` (default `~/.config/cran
     workspace = "~/work"                          # the folder places are recorded relative to; unset,
                                                   # no place is searched for
 
-A settings file written before these keys took their names, with `data_home` and `root` (OLD_KEYS), is
-read as the same settings, with a warning naming each new key, until the cleanup after the rename
-to cranepm (task t4sk0001) removes that reading; a file holding both a key and its old name is
-refused, since the one setting would have two values.
-
 The data home holds the inputs as files, kept in git for history:
 
     user.toml      resources and availability, the registries, and health's settings:
@@ -41,12 +36,12 @@ A data home inside CranePM's own source tree is refused, so personal inputs neve
 
 import fcntl
 import os
-import secrets
 import subprocess
+import sys
 import tempfile
 import time
 import tomllib
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,10 +50,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cranepm import TECHNICAL_NAME
 from cranepm.cli.inputs import CODE_ALPHABET, ID_LENGTH, InputError, short, state_from_mapping
-from cranepm.cli.nodes import NODES_FILE, canonical_text, check_tree_of, named, parse, upgraded
+from cranepm.cli.nodes import NODES_FILE, GovernanceUnread, canonical_text, check_tree_of, named, parse, upgraded
 from cranepm.cli.reads import changed, read_text
 from cranepm.domain.model import State
-from cranepm.store.sqlite import StoreError, inputs_read
 
 SOURCE_ROOT = Path(__file__).resolve().parents[3]
 LOCALTIME = Path("/etc/localtime")
@@ -66,8 +60,7 @@ DATA_KEY = f"{TECHNICAL_NAME}_data"  # the data home's setting
 WORKSPACE_KEY = "workspace"  # the folder places are recorded relative to
 ZONE_KEY = "display_zone"
 SETTING_KEYS = {DATA_KEY, ZONE_KEY, WORKSPACE_KEY}
-OLD_KEYS = {"data_home": DATA_KEY, "root": WORKSPACE_KEY}  # read until t4sk0001 removes them
-USER_KEYS = {"categories", "task_types", "resources", "health"}
+USER_KEYS = {"categories", "task_types", "resources", "health", "estimator"}
 INPUT_FILES = ("user.toml", NODES_FILE)
 LOCK_FILE = f"{TECHNICAL_NAME}.lock"  # the writers' lock, in the data home's git directory
 LOCK_WAIT = 30.0  # seconds a writer waits for the lock before it is refused
@@ -80,12 +73,17 @@ class Settings:
     data_home: Path | None
     display_zone: str
     workspace: Path | None
-    warnings: tuple[str, ...] = ()
 
 
 def settings_path() -> Path:
     base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
     return Path(base) / TECHNICAL_NAME / "config.toml"
+
+
+def default_db() -> Path:
+    """`$XDG_DATA_HOME/cranepm/cranepm.db`, or `~/.local/share/cranepm/cranepm.db`: outside any repository."""
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / TECHNICAL_NAME / f"{TECHNICAL_NAME}.db"
 
 
 def machine_zone() -> str:
@@ -111,25 +109,18 @@ def is_zone(name: str) -> bool:
 
 
 def read_settings() -> Settings:
-    """The user's settings; absent file or keys give no data home, the machine's zone and no workspace.
-    Each old key read carries a warning naming its new key."""
+    """The user's settings; absent file or keys give no data home, the machine's zone and no workspace. Read as an
+    input (`read_text`), since a governance pointer relative to the workspace resolves through them."""
     path = settings_path()
     if not path.exists():
         return Settings(None, machine_zone(), None)
     try:
-        data = tomllib.loads(path.read_text())
+        data = tomllib.loads(read_text(path))
     except tomllib.TOMLDecodeError as error:
         raise InputError(f"{short(path)}: not valid TOML: {error}") from error
-    unknown = sorted(set(data) - SETTING_KEYS - set(OLD_KEYS))
+    unknown = sorted(set(data) - SETTING_KEYS)
     if unknown:
         raise InputError(f"{short(path)}: unknown setting(s) {', '.join(unknown)}")
-    old = sorted(set(data) & set(OLD_KEYS))
-    both = [key for key in old if OLD_KEYS[key] in data]
-    if both:
-        raise InputError(f"{short(path)}: " + "; ".join(f"{key} is the old name of {OLD_KEYS[key]}, set both" for key in both)
-                         + "; keep only the new key")
-    warnings = tuple(f"{short(path)}: the setting {key} is now named {OLD_KEYS[key]}; rename it there" for key in old)
-    data = {OLD_KEYS.get(key, key): value for key, value in data.items()}
     home = data.get(DATA_KEY)
     zone = data.get(ZONE_KEY) or machine_zone()
     workspace = data.get(WORKSPACE_KEY)
@@ -140,7 +131,7 @@ def read_settings() -> Settings:
     if workspace is not None and (not isinstance(workspace, str) or not workspace):
         raise InputError(f"{short(path)}: {WORKSPACE_KEY} must be a path")
     return Settings(None if home is None else Path(home).expanduser(), zone,
-                    None if workspace is None else Path(workspace).expanduser(), warnings)
+                    None if workspace is None else Path(workspace).expanduser())
 
 
 def checked_data_home(path: Path) -> tuple[Path, str | None]:
@@ -161,6 +152,17 @@ def checked_data_home(path: Path) -> tuple[Path, str | None]:
     return home, warning
 
 
+def data_home(given: Path | None) -> Path:
+    """The data home given, or the one in the settings; checked, with a warning when not in git."""
+    path = given or read_settings().data_home
+    if path is None:
+        raise InputError(f"no data home: give --data-home, or set {DATA_KEY} in {short(settings_path())}")
+    home, warning = checked_data_home(path)
+    if warning:
+        print(f"{TECHNICAL_NAME}: warning: {warning}", file=sys.stderr)
+    return home
+
+
 def read_data_home(home: Path) -> State:
     """The inputs in the data home's working tree, which hold its root (`root_problem`)."""
     files = {str(p.relative_to(home)): read_text(p) for p in _input_files(home)}
@@ -174,10 +176,13 @@ def read_data_home_at(home: Path, revision: str) -> State:
     return state_from_files(files, home, revision)
 
 
-def state_from_files(files: Mapping[str, str], home: Path, revision: str | None = None) -> State:
+def state_from_files(files: Mapping[str, str], home: Path, revision: str | None = None,
+                     read_governance: bool = True, governance: Mapping[Path, str] | None = None) -> State:
     """`user.toml` and `nodes.jsonl` as one validated `State`; a data home with no nodes.jsonl yet has
     no nodes. Every node that breaks the node schema, and every project whose governance cannot be
-    read, is named in one error, a line each, so each can be fixed in one pass."""
+    read, is named in one error, a line each, so each can be fixed in one pass. With `read_governance`
+    false, no GOVERNANCE.md is read, and `governance` gives the text of those it names by their path
+    (`domain_nodes`)."""
     where = "" if revision is None else f"@{revision}"
     if "user.toml" not in files:
         raise InputError(f"{short(home)}{where}: user.toml is missing")
@@ -185,7 +190,7 @@ def state_from_files(files: Mapping[str, str], home: Path, revision: str | None 
     _only(user, USER_KEYS, f"{short(home / 'user.toml')}{where}")
     label = f"{short(home / NODES_FILE)}{where}"
     records = parse(files.get(NODES_FILE, ""), label)
-    return state_from_mapping({**user, "nodes": records}, label, home)
+    return state_from_mapping({**user, "nodes": records}, label, home, read_governance, governance)
 
 
 def root_problem(state: State, home: Path) -> str | None:
@@ -213,6 +218,7 @@ def inputs_newer_than(home: Path, cache: Path) -> bool:
     record is older than every input. It keeps the store, CranePM's cache of the inputs, fresh
     against them; the day's schedule is keyed on the state the store gives
     (cranepm/cli/scheduling.py), so it follows the store."""
+    from cranepm.store.sqlite import StoreError, inputs_read
     if not cache.exists():
         return True
     try:
@@ -222,9 +228,11 @@ def inputs_newer_than(home: Path, cache: Path) -> bool:
     return str(home / "user.toml") not in {path for path, _, _ in reads} or changed(reads)
 
 
-def new_id(existing: set[str], choose: Callable[[str], str] = secrets.choice) -> str:
-    """A fresh node id: eight characters of Crockford's base32, drawn again until no existing node's
-    id has it."""
+def new_id(existing: set[str], choose: Callable[[str], str] | None = None) -> str:
+    """A fresh node id: eight characters of Crockford's base32, each drawn by `choose` (default
+    `secrets.choice`), drawn again until no existing node's id has it."""
+    import secrets
+    choose = choose or secrets.choice
     for _ in range(10_000):
         ident = "".join(choose(CODE_ALPHABET) for _ in range(ID_LENGTH))
         if ident not in existing:
@@ -237,37 +245,108 @@ def appended(text: str, block: str) -> str:
     return text + ("" if not text or text.endswith("\n") else "\n") + "\n" + block
 
 
-def read_data_home_with(home: Path, name: str, text: str) -> State:
+def read_data_home_with(home: Path, name: str, text: str, governance: Mapping[Path, str] | None = None) -> State:
     """The inputs in the data home's working tree, with the file `name` (relative to the home)
-    read as `text`: what `cranepm load` would read once that text is written."""
+    read as `text`, and each GOVERNANCE.md `governance` names by its path as the text it gives:
+    what `cranepm load` would read once they are written."""
     files = {str(p.relative_to(home)): p.read_text() for p in _input_files(home)}
     files[name] = text
-    return rooted(state_from_files(files, home), home)
+    return rooted(state_from_files(files, home, governance=governance), home)
+
+
+class Rootless(InputError):
+    """The data home read in full but for its root (`root_problem`). A writer of nodes.jsonl still takes a
+    change, so the ones that give it its root can be written (`checked_nodes`)."""
 
 
 def rooted(state: State, home: Path) -> State:
     """`state`, refused when it has no root."""
     problem = root_problem(state, home)
     if problem:
-        raise InputError(problem)
+        raise Rootless(problem)
     return state
 
 
-def checked_nodes(home: Path, records: list[dict[str, Any]]) -> tuple[str, State | None]:
-    """The canonical text of nodes.jsonl holding `records`, checked before any writer writes it: the
-    node schema and the tree always hold, and when the data home loads as it is, it must load as
-    `cranepm load` reads it once the text is written, and that state is returned. A data home that does
-    not load yet, such as one whose projects still await their GOVERNANCE.md, takes a change that
-    keeps the schema and the tree, so the change that mends it can be written; then no state is
-    returned."""
+def checked_nodes(home: Path, records: list[dict[str, Any]],
+                  governance: Mapping[Path, str] | None = None) -> tuple[str, State | None]:
+    """The canonical text of nodes.jsonl holding `records`, checked before any writer writes it, against the data
+    home as it will be once it is written: the node schema and the tree always hold, and when the data home then
+    loads as `cranepm load` reads it, that state is returned. `governance` gives the text a GOVERNANCE.md will hold,
+    by its path, for a writer that writes it with the nodes (cranepm/cli/revise.py).
+
+    A data home that will not load is judged against the data home as it is. One that loads as it is takes no
+    change that breaks it: refused with the load's error. One that does not load only for what a change to its
+    nodes mends takes a change, so the one that mends it can be written: a project whose GOVERNANCE.md cannot be
+    read yet (`GovernanceUnread`), or no one root (`Rootless`); a change after which it still waits is checked as
+    the load reads the data home but for what it waits on, the governance of its projects, and the root while it
+    has none, and a warning on stderr says so, naming why; no state is returned. One that does not load for any
+    other reason, a user.toml or a node the load refuses, each break named a line each, takes a change that mends
+    at least one of them and adds none, so a home broken in several nodes is mended an edit at a time: a warning
+    on stderr names what stays broken, and no state is returned. Any other change, one that mends none or adds a
+    break, is refused with nothing written, naming what keeps the data home from loading once it is written."""
     text = canonical_text(records)
     label = short(home / NODES_FILE)
     check_tree_of(parse(text, label), label)
     try:
+        return text, read_data_home_with(home, NODES_FILE, text, governance)  # as it will be, read in full
+    except InputError as error:
+        after = error
+    try:
         read_data_home(home)
-    except InputError:
+    except (GovernanceUnread, Rootless) as waiting:
+        _waiting(home, text, waiting, governance)
         return text, None
-    return text, read_data_home_with(home, NODES_FILE, text)
+    except InputError as before:
+        _mended(home, before, after)
+        return text, None
+    raise after
+
+
+def _waiting(home: Path, text: str, waiting: InputError, governance: Mapping[Path, str] | None) -> None:
+    """Check `text` as the load reads the data home but for what it waits on, `waiting`, a project's governance or
+    its root, and warn that it was; refused, naming the load's error, when the data home does not load for any
+    other reason."""
+    files = {str(p.relative_to(home)): p.read_text() for p in _input_files(home)}
+    unread = isinstance(waiting, GovernanceUnread)
+    try:
+        before = state_from_files(files, home, read_governance=not unread, governance=governance)
+    except InputError as error:  # what the governance read first hid
+        raise _unloaded(home, error) from error
+    rootless = root_problem(before, home)
+    root = rootless is None
+    after = state_from_files({**files, NODES_FILE: text}, home, read_governance=not unread, governance=governance)
+    if root:
+        rooted(after, home)
+    waits = " and ".join([*(["the governance of its projects"] if unread else []), *([] if root else ["its root"])])
+    print(f"{TECHNICAL_NAME}: warning: the data home {short(home)} does not load yet, so this change was checked as "
+          f"`{TECHNICAL_NAME} load` reads it but for {waits}, which it waits on:\n"
+          + "".join(f"  {line}\n" for line in [*str(waiting).splitlines(), *([rootless] if unread and rootless else [])]),
+          end="", file=sys.stderr)
+
+
+def _mended(home: Path, before: InputError, after: InputError) -> None:
+    """Take a change to a data home that does not load as it is, `before`, and will not once it is written, `after`,
+    when what keeps it from loading after is part of what kept it before, warning of what stays; refuse it
+    otherwise, naming what keeps it from loading once written. Each break is a line of the load's error, the nodes
+    file's label before the first taken off, since which break comes first moves as others are mended."""
+    label = f"{short(home / NODES_FILE)}: "
+    was, stays = ({line.removeprefix(label) for line in str(error).splitlines()} for error in (before, after))
+    if stays < was:
+        print(f"{TECHNICAL_NAME}: warning: this change mends part of what keeps the data home {short(home)} from "
+              f"loading; it still does not load:\n" + "".join(f"  {line}\n" for line in str(after).splitlines()),
+              end="", file=sys.stderr)
+        return
+    if stays <= was:
+        raise _unloaded(home, after)
+    raise InputError(f"the data home {short(home)} does not load as it is, and this change adds to what keeps it "
+                     f"from loading, so nothing is written; once written, it would not load:\n{after}")
+
+
+def _unloaded(home: Path, error: InputError) -> InputError:
+    """The refusal of a writer whose change mends nothing in a data home that does not load, naming what keeps it
+    from loading."""
+    return InputError(f"the data home {short(home)} does not load as it is, so nothing is written until it is "
+                      f"mended:\n{error}")
 
 
 # The variables that say where the user's git configuration lives: the user's, never set by git for a
@@ -296,6 +375,11 @@ class DataHomeLocked(InputError):
     """Another writer held the data home's lock for longer than a writer waits."""
 
 
+class DataHomeUnwritable(InputError):
+    """This process may not open the data home's lock for writing, as a worker's held shell command may not
+    (cranepm/cli/guard.py)."""
+
+
 def lock_path(home: Path) -> Path:
     """The writers' lock file: `cranepm.lock` in the data home's git directory, which git never tracks, or
     beside nodes.jsonl when the data home is not a git repository, where nothing is committed."""
@@ -308,10 +392,17 @@ def lock_path(home: Path) -> Path:
 def locked(home: Path) -> Iterator[None]:
     """Hold the data home's writers' lock, an exclusive `flock` on `lock_path`, for a read, change, commit
     and write of its files; wait at most LOCK_WAIT seconds for another writer to release it, then
-    refuse with nothing written. The file is never removed, so every writer locks the same one."""
+    refuse with nothing written. The file is never removed, so every writer locks the same one. A process that
+    may not open it for writing is refused with nothing written, its reason naming the worker's held shell."""
     path = lock_path(home)
     deadline = time.monotonic() + LOCK_WAIT
-    with path.open("a") as handle:
+    try:
+        opened = path.open("a")
+    except PermissionError:
+        raise DataHomeUnwritable(
+            f"this process may not write the data home {short(home)} (the lock {short(path)}), as a worker's shell "
+            f"command, held to its worktree, may not; {TECHNICAL_NAME} run alone in a call of its own writes it") from None
+    with opened as handle:
         while True:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -373,7 +464,8 @@ def commit_alone(repo: Path, files: Mapping[str, str], message: str,
     """Commit `files`, each a path from the top of `repo`'s repository and the text the commit holds there,
     on its last commit, or as its first, with `message` and alone: the commit is built in an index of its
     own, so the repository's hooks check what is committed, and nothing else staged or changed there
-    enters it. Return git's run that failed, or the commit's; the repository's own index is left as it was."""
+    enters it; with no files, the commit holds its last commit's tree and its message alone. Return git's run
+    that failed, or the commit's; the repository's own index is left as it was."""
     def git(*args: str, stdin: str | None = None, index: Path | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, input=stdin,
                               env={**env} if index is None else {**env, "GIT_INDEX_FILE": str(index)})
@@ -388,37 +480,64 @@ def commit_alone(repo: Path, files: Mapping[str, str], message: str,
             if blob.returncode == 0:
                 made = git("update-index", "--add", "--cacheinfo", f"100644,{blob.stdout.strip()},{path}", index=index)
         if made.returncode == 0:
-            made = git("commit", "-q", "-F", "-", stdin=message, index=index)
+            made = git("commit", "-q", *([] if files else ["--allow-empty"]), "-F", "-", stdin=message, index=index)
     return made
+
+
+def commit_note(home: Path, message: str) -> str:
+    """Commit `message` alone in the data home, a decision's record that changes no file (`commit_alone` with no
+    files), so its pre-commit hook still checks the nodes as committed; return the commit's short hash. Refused,
+    with nothing written, when the data home is not a git repository, which has no history to hold a note, or
+    when git refuses the commit."""
+    if _repository_path(home, NODES_FILE) is None:
+        raise InputError(f"the data home {short(home)} is not a git repository, so a note alone has no history to "
+                         "go in; nothing is written")
+    made = commit_alone(home, {}, message, data_home_env())
+    if made.returncode != 0:
+        raise InputError(f"the data home's commit failed, so nothing is written: {(made.stderr or made.stdout).strip()}")
+    return _run(home, "rev-parse", "--short", "HEAD").stdout.strip()
 
 
 def commit_node(home: Path, text: str, before: dict[str, Any] | None, after: dict[str, Any],
                 message: str) -> str | None:
     """Commit one node's change in the data home, `before` (None for a node added) to `after`, with
-    `message`, then write `text`, the checked working nodes.jsonl holding it (`commit_file`); return the
-    commit's short hash, or None when the data home is not a git repository, where `text` is written
-    alone.
+    `message`, then write `text`, the checked working nodes.jsonl holding it (`commit_nodes`)."""
+    return commit_nodes(home, text, [(before, after)], message)
 
-    The commit holds the last commit's nodes.jsonl with that node changed. Refused, with nothing
-    written, when the last commit holds the node otherwise than `before` (an uncommitted change to the
-    same node), or when the change rests on an uncommitted node."""
+
+def commit_nodes(home: Path, text: str, changes: Sequence[tuple[dict[str, Any] | None, dict[str, Any]]],
+                 message: str) -> str | None:
+    """Commit the nodes' changes in the data home, each `before` (None for a node added) to `after`, in one
+    commit with `message`, then write `text`, the checked working nodes.jsonl holding them (`commit_file`);
+    return the commit's short hash, or None when the data home is not a git repository, where `text` is
+    written alone. The commit holds the last commit's nodes.jsonl with those nodes changed (`nodes_committed`)."""
     if _repository_path(home, NODES_FILE) is None:
         return commit_file(home, NODES_FILE, text, text, message)
+    return commit_file(home, NODES_FILE, nodes_committed(home, changes), text, message)
+
+
+def nodes_committed(home: Path, changes: Sequence[tuple[dict[str, Any] | None, dict[str, Any]]]) -> str:
+    """The data home's last commit's nodes.jsonl with each node's change made, `before` (None for a node added) to
+    `after`, in its canonical form. Refused, with nothing written, when the last commit holds a node otherwise than
+    its `before` (an uncommitted change to the same node), or when a change rests on an uncommitted node."""
     shown = committed_text(home, NODES_FILE)
     label = f"{short(home / NODES_FILE)} (last commit)"
     last = parse(shown, label) if shown is not None else []
-    there = next((r for r in last if r["id"] == after["id"]), None)
-    if there != before:
-        raise InputError(f"{named(after)} holds an uncommitted change in the data home {short(home)}, likely another "
-                         f"session's; this change would mix with it, so nothing is written. Commit or undo that "
-                         f"change first (`git -C {short(home)} diff -- {NODES_FILE}`), then run this again")
-    content = canonical_text([*(after if r is there else r for r in last), *([after] if there is None else [])])
+    by_id = {r["id"]: r for r in last}
+    for before, after in changes:
+        if by_id.get(after["id"]) != before:
+            raise InputError(f"{named(after)} holds an uncommitted change in the data home {short(home)}, likely "
+                             f"another session's; this change would mix with it, so nothing is written. Commit or undo "
+                             f"that change first (`git -C {short(home)} diff -- {NODES_FILE}`), then run this again")
+        by_id[after["id"]] = after
+    content = canonical_text(list(by_id.values()))
     try:
         check_tree_of(parse(content, label), label)
     except InputError as error:
-        raise InputError(f"{named(after)}: the change rests on nodes the data home {short(home)} holds uncommitted, so "
+        names = ", ".join(named(after) for _, after in changes)
+        raise InputError(f"{names}: the change rests on nodes the data home {short(home)} holds uncommitted, so "
                          f"nothing is written; commit them first. On the last commit:\n{error}") from error
-    return commit_file(home, NODES_FILE, content, text, message)
+    return content
 
 
 def committed_root(home: Path) -> str | None:

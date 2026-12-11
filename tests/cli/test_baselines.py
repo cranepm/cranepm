@@ -12,20 +12,15 @@ first 2: finish Thursday 16:00Z, 20 calendar hours later. e3vnz0s7 follows it at
 import json
 import re
 import subprocess
-import sys
 from pathlib import Path
 
-from datahome_builder import commit_all, git, update_node, write_data_home
-from scratch_governance import ROOT as ROOT_ID
+from datahome_builder import update_node, write_data_home
+from scratch_git import commit_all, git
+from scratch_governance import FIXTURE_ROOT
+from conftest import cli
 
-ROOT = Path(__file__).resolve().parents[2]
 MONDAY = "2026-11-16T14:00:00Z"
 PLAN = "plan-before-nsf"
-
-
-def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "cranepm.cli.main", *map(str, args)], capture_output=True, text=True,
-                          cwd=ROOT)
 
 
 def _ok(result: subprocess.CompletedProcess[str]) -> str:
@@ -120,7 +115,7 @@ def test_a_save_commits_its_baseline_alone_and_another_sessions_change_stays_unc
     update_node(home, "wv0fmx0q", hours=5)   # another session's change, uncommitted
     ident = _save(home, db, "weekly", "2026-11-16T16:00:00Z")
     assert git(home, "show", "--name-only", "--format=%s", "HEAD").split() == [
-        f"chore({ROOT_ID}):", "baseline", "saved,", "weekly", f"({ident})", f"baselines/{ident}.json"]
+        f"chore({FIXTURE_ROOT}):", "baseline", "saved,", "weekly", f"({ident})", f"baselines/{ident}.json"]
     assert git(home, "status", "--porcelain") == " M nodes.jsonl\n"
 
 

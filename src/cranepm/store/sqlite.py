@@ -7,14 +7,14 @@ from the data home's `baselines/` by `cranepm load`. Beside the inputs, `inputs_
 the rebuild read them from (cranepm/cli/reads.py), so a command can tell whether the store is older than
 they are. Rows come back in insertion order, so a loaded
 `State` equals the one that was stored. Instants are stored as `YYYY-MM-DDTHH:MM:SSZ` text and local
-times as `HH:MM` text.
+times as `HH:MM` text, the day's end as `24:00` (`TimeRange.text`).
 """
 
 import json
 import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, goal TEXT NOT NULL, category TEXT NOT NULL, archived INTEGER NOT NULL,
     purpose TEXT NOT NULL, intent TEXT NOT NULL, objectives TEXT NOT NULL, scope_in TEXT NOT NULL,
     scope_open TEXT NOT NULL, governance_path TEXT NOT NULL, parent TEXT,
-    places TEXT NOT NULL
+    places TEXT NOT NULL, on_this_machine INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS node_groups (
     id TEXT PRIMARY KEY, parent TEXT NOT NULL, title TEXT NOT NULL, purpose TEXT, archived INTEGER NOT NULL
@@ -132,14 +132,6 @@ def _statements(text: str) -> tuple[Statement, ...]:
     return tuple(Statement(ident, body, check) for ident, body, check in json.loads(text))
 
 
-def _time_text(value: time) -> str:
-    return value.strftime("%H:%M")
-
-
-def _time(text: str) -> time:
-    return time.fromisoformat(text)
-
-
 class StoreError(ValueError):
     """The store cannot be read as this version of CranePM writes it."""
 
@@ -181,70 +173,82 @@ class SqliteRepository:
 
     def replace_state(self, state: State, baselines: Sequence[Baseline] = (), reads: Sequence[InputRead] = ()) -> None:
         """Rebuild the store from `state` and the saved `baselines`, with `reads`, the files they were
-        read from, in the same transaction: tables are dropped and recreated, so a store written by an
-        older schema is replaced rather than mixed."""
+        read from: tables are dropped and recreated, so a store written by an older schema is replaced rather
+        than mixed. The drops, the schema and the inserts are one transaction, begun IMMEDIATE, so a rebuild
+        another command starts meanwhile waits for this one rather than dropping or filling tables inside it,
+        a reader sees the store whole, before or after, and a rebuild that fails keeps the store as it was."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.path)
+        db = sqlite3.connect(self.path, autocommit=True)  # executescript runs inside the transaction, never commits it
         try:
-            connection.executescript("".join(f"DROP TABLE IF EXISTS {table};" for table in TABLES))
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                db.executescript("".join(f"DROP TABLE IF EXISTS {table};" for table in TABLES) + SCHEMA)
+                self._insert(db, state, baselines, reads)
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+            db.execute("COMMIT")
         finally:
-            connection.close()
-        with self._connect() as db:
-            db.executemany("INSERT INTO inputs_read VALUES (?, ?, ?)", reads)
-            db.execute("INSERT INTO health VALUES (?)", (state.at_risk_float_hours,))
-            for c in state.categories:
-                db.execute("INSERT INTO categories VALUES (?, ?, ?)", (c.name, int(c.one_at_a_time), c.weekly_target_hours))
-            for k in state.task_types:
-                db.execute("INSERT INTO task_types VALUES (?)", (k.name,))
-            for r in state.resources:
-                db.execute("INSERT INTO resources VALUES (?, ?, ?, ?, ?, ?)",
-                           (r.id, r.name, r.kind.value, r.unit, r.capacity, r.attended_share))
-            for a in state.availabilities:
-                db.execute("INSERT INTO availabilities VALUES (?, ?, ?)", (a.resource_id, a.timezone, a.holidays))
-                for weekday, ranges in enumerate(a.weekly):
-                    for rng in ranges:
-                        db.execute("INSERT INTO weekly_ranges VALUES (?, ?, ?, ?)",
-                                   (a.resource_id, weekday, _time_text(rng.start), _time_text(rng.end)))
-                for e in a.exceptions:
-                    db.execute("INSERT INTO exceptions VALUES (?, ?)", (a.resource_id, e.day.isoformat()))
-                    for rng in e.ranges:
-                        db.execute("INSERT INTO exception_ranges VALUES (?, ?, ?, ?)",
-                                   (a.resource_id, e.day.isoformat(), _time_text(rng.start), _time_text(rng.end)))
-                for b in a.fixed_blocks:
-                    db.execute("INSERT INTO fixed_blocks VALUES (?, ?, ?, ?, ?)",
-                               (a.resource_id, b.title, _instant_text(b.start), _instant_text(b.end), b.rrule))
-            for p in state.projects:
-                db.execute("INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                           (p.id, p.title, p.goal, p.category, int(p.archived), _statements_text(p.purpose),
-                            _statements_text(p.intent), _statements_text(p.objectives),
-                            json.dumps(list(p.scope_in)),
-                            json.dumps(list(p.scope_open)), p.governance_path, p.parent,
-                            json.dumps(list(p.places))))
-            for g in state.groups:
-                db.execute("INSERT INTO node_groups VALUES (?, ?, ?, ?, ?)",
-                           (g.id, g.parent, g.title, g.purpose, int(g.archived)))
-            for t in state.tasks:
-                db.execute(
-                    "INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (t.id, t.parent, t.title, t.purpose, t.acceptance_criteria, t.type,
-                     t.status.value, t.owner, t.hours, t.remaining_hours,
-                     None if t.deadline is None else _instant_text(t.deadline.at),
-                     None if t.deadline is None else t.deadline.kind.value,
-                     _instant_text(t.start_no_earlier_than), int(t.attended),
-                     _instant_text(t.actual_start), _instant_text(t.actual_finish), json.dumps(list(t.serves)),
-                     int(t.archived)),
-                )
-                for d in t.dependencies:
-                    db.execute("INSERT INTO dependencies VALUES (?, ?, ?)", (t.id, d.predecessor, d.lag_hours))
-                for u in t.usage:
-                    db.execute("INSERT INTO usage VALUES (?, ?, ?)", (t.id, u.resource, u.amount))
-            for b in baselines:
-                db.execute("INSERT INTO baselines VALUES (?, ?, ?, ?, ?, ?)",
-                           (b.id, b.name, _instant_text(b.saved_at), _instant_text(b.data_date), b.data_home_commit,
-                            int(b.inputs_changed_since_commit)))
-                for ident, dates in sorted(b.tasks.items()):
-                    db.execute("INSERT INTO baseline_dates VALUES (?, ?, ?, ?)",
-                               (b.id, ident, _instant_text(dates.start), _instant_text(dates.finish)))
+            db.close()
+
+    @staticmethod
+    def _insert(db: sqlite3.Connection, state: State, baselines: Sequence[Baseline], reads: Sequence[InputRead]) -> None:
+        """The rows of `state`, the `baselines` and the `reads`, into the empty tables of a rebuild."""
+        db.executemany("INSERT INTO inputs_read VALUES (?, ?, ?)", reads)
+        db.execute("INSERT INTO health VALUES (?)", (state.at_risk_float_hours,))
+        for c in state.categories:
+            db.execute("INSERT INTO categories VALUES (?, ?, ?)", (c.name, int(c.one_at_a_time), c.weekly_target_hours))
+        for k in state.task_types:
+            db.execute("INSERT INTO task_types VALUES (?)", (k.name,))
+        for r in state.resources:
+            db.execute("INSERT INTO resources VALUES (?, ?, ?, ?, ?, ?)",
+                       (r.id, r.name, r.kind.value, r.unit, r.capacity, r.attended_share))
+        for a in state.availabilities:
+            db.execute("INSERT INTO availabilities VALUES (?, ?, ?)", (a.resource_id, a.timezone, a.holidays))
+            for weekday, ranges in enumerate(a.weekly):
+                for rng in ranges:
+                    db.execute("INSERT INTO weekly_ranges VALUES (?, ?, ?, ?)",
+                               (a.resource_id, weekday, *rng.text()))
+            for e in a.exceptions:
+                db.execute("INSERT INTO exceptions VALUES (?, ?)", (a.resource_id, e.day.isoformat()))
+                for rng in e.ranges:
+                    db.execute("INSERT INTO exception_ranges VALUES (?, ?, ?, ?)",
+                               (a.resource_id, e.day.isoformat(), *rng.text()))
+            for b in a.fixed_blocks:
+                db.execute("INSERT INTO fixed_blocks VALUES (?, ?, ?, ?, ?)",
+                           (a.resource_id, b.title, _instant_text(b.start), _instant_text(b.end), b.rrule))
+        for p in state.projects:
+            db.execute("INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       (p.id, p.title, p.goal, p.category, int(p.archived), _statements_text(p.purpose),
+                        _statements_text(p.intent), _statements_text(p.objectives),
+                        json.dumps(list(p.scope_in)),
+                        json.dumps(list(p.scope_open)), p.governance_path, p.parent,
+                        json.dumps(list(p.places)), int(p.on_this_machine)))
+        for g in state.groups:
+            db.execute("INSERT INTO node_groups VALUES (?, ?, ?, ?, ?)",
+                       (g.id, g.parent, g.title, g.purpose, int(g.archived)))
+        for t in state.tasks:
+            db.execute(
+                "INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (t.id, t.parent, t.title, t.purpose, t.acceptance_criteria, t.type,
+                 t.status.value, t.owner, t.hours, t.remaining_hours,
+                 None if t.deadline is None else _instant_text(t.deadline.at),
+                 None if t.deadline is None else t.deadline.kind.value,
+                 _instant_text(t.start_no_earlier_than), int(t.attended),
+                 _instant_text(t.actual_start), _instant_text(t.actual_finish), json.dumps(list(t.serves)),
+                 int(t.archived)),
+            )
+            for d in t.dependencies:
+                db.execute("INSERT INTO dependencies VALUES (?, ?, ?)", (t.id, d.predecessor, d.lag_hours))
+            for u in t.usage:
+                db.execute("INSERT INTO usage VALUES (?, ?, ?)", (t.id, u.resource, u.amount))
+        for b in baselines:
+            db.execute("INSERT INTO baselines VALUES (?, ?, ?, ?, ?, ?)",
+                       (b.id, b.name, _instant_text(b.saved_at), _instant_text(b.data_date), b.data_home_commit,
+                        int(b.inputs_changed_since_commit)))
+            for ident, dates in sorted(b.tasks.items()):
+                db.execute("INSERT INTO baseline_dates VALUES (?, ?, ?, ?)",
+                           (b.id, ident, _instant_text(dates.start), _instant_text(dates.finish)))
 
     def load_state(self) -> State:
         try:
@@ -272,9 +276,9 @@ class SqliteRepository:
                         intent=_statements(row[6]), objectives=_statements(row[7]),
                         scope_in=tuple(json.loads(row[8])), scope_open=tuple(json.loads(row[9])),
                         governance_path=row[10], parent=row[11],
-                        places=tuple(json.loads(row[12])))
+                        places=tuple(json.loads(row[12])), on_this_machine=bool(row[13]))
                 for row in db.execute("SELECT id, title, goal, category, archived, purpose, intent, objectives, "
-                                      "scope_in, scope_open, governance_path, parent, places "
+                                      "scope_in, scope_open, governance_path, parent, places, on_this_machine "
                                       "FROM projects ORDER BY rowid")
             )
             groups = tuple(Group(row[0], row[1], row[2], row[3], bool(row[4])) for row in db.execute(
@@ -329,10 +333,10 @@ class SqliteRepository:
         weekly: list[list[TimeRange]] = [[] for _ in range(7)]
         for weekday, start, end in db.execute(
                 "SELECT weekday, range_start, range_end FROM weekly_ranges WHERE resource_id = ? ORDER BY rowid", (resource_id,)):
-            weekly[weekday].append(TimeRange(_time(start), _time(end)))
+            weekly[weekday].append(TimeRange.from_text(start, end))
         exceptions = []
         for (day,) in db.execute("SELECT day FROM exceptions WHERE resource_id = ? ORDER BY rowid", (resource_id,)).fetchall():
-            ranges = tuple(TimeRange(_time(s), _time(e)) for s, e in db.execute(
+            ranges = tuple(TimeRange.from_text(s, e) for s, e in db.execute(
                 "SELECT range_start, range_end FROM exception_ranges WHERE resource_id = ? AND day = ? ORDER BY rowid",
                 (resource_id, day)))
             exceptions.append(AvailabilityException(date.fromisoformat(day), ranges))

@@ -23,8 +23,6 @@ and an untracked folder, such as a cache of bytecode left by a rename, is no par
 
 import json
 import re
-import shutil
-import subprocess
 import tomllib
 from pathlib import Path
 
@@ -33,10 +31,12 @@ import yaml
 
 from cranepm import TECHNICAL_NAME
 from cranepm.cli.places import MARKER
-from public_copy import CONFIG, git_env, public_files, tracked
+from public_copy import CONFIG, public_files
+from scratch_copy import plant, repository_copy
+from scratch_git import git, tracked
+from session_machine import REPO_ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
-THIS = Path(__file__).relative_to(ROOT).as_posix()  # this file, which spells what it allows and plants
+THIS = Path(__file__).relative_to(REPO_ROOT).as_posix()  # this file, which spells what it allows and plants
 GUIDE = Path("brand") / "README.md"
 OLD_NAME = re.compile(r"(?<![A-Za-z0-9])cpm(?![A-Za-z0-9])")
 OLD_DISPLAY_NAMES = ("PM Dashboard",)  # the dashboard's interim title before the name was applied
@@ -49,10 +49,6 @@ RECORDS = "docs/"  # where private records live, in a repository whose config ke
 # Everything else that names cpm is a stray.
 ALLOWED: list[tuple[str | None, re.Pattern[str], str]] = [
     (None, re.compile(re.escape("import cranepm as cpm")), "the alias BRAND keeps (brand/README.md, Technical name)"),
-    # The place marker's old name, read where the current one is absent, until no place holds it.
-    ("src/cranepm/cli/places.py", re.compile(re.escape('OLD_MARKER = ".cpm"')), "the old marker read"),
-    ("src/cranepm/cli/places.py", re.compile(re.escape("its old name, `.cpm` (OLD_MARKER)")), "its docstring"),
-    ("src/cranepm/cli/onboard.py", re.compile(re.escape("old name, `.cpm`, is moved to it")), "onboarding moves it"),
     # What the hooks and the agent line said under the old name, kept so onboarding and install-hook
     # recognise and rewrite them in every repository set up before the rename; permanent, like every
     # earlier form they keep.
@@ -66,8 +62,6 @@ ALLOWED: list[tuple[str | None, re.Pattern[str], str]] = [
     ("tests/cli/test_status_from_commits.py",
      re.compile(r"installed by cpmx? onboard|exec cpm (?:check-commit|status)|Status from commits; cpm/cli/status\.py"),
      "the hooks installed before"),
-    ("tests/cli/test_onboard.py", re.compile(re.escape('MARKED_BEFORE = ".cpm"')), "the marker's old name"),
-    ("tests/cli/test_project_tree.py", re.compile(re.escape('MARKED_BEFORE = ".cpm"')), "the marker's old name"),
     # A release tool's scan, where one is present, lists the old names it flags.
     ("release/release.py", re.compile(re.escape('PRIVATE = re.compile(r"') + r'[^"]*"'), "the release scan's private names"),
     # The brand's record of the name it replaced and of this guard.
@@ -75,7 +69,6 @@ ALLOWED: list[tuple[str | None, re.Pattern[str], str]] = [
                                 "and other tools install a `cpm` command. |")), "the names set aside"),
     (None, re.compile(re.escape("`cpm` survives only as the alias in `import cranepm as cpm`")), "the requirement"),
     (None, re.compile(re.escape("Decided; replaces `cpm`")), "the technical name's status"),
-    (None, re.compile(re.escape("keeps its `.cpm` marker, read where no `.cranepm` stands")), "the old marker's reading"),
     (None, re.compile(re.escape("that `cpm` appears as a name nowhere but the import alias")), "this guard's description"),
     (None, re.compile(re.escape("such as a stray \"PM Dashboard\", an old package name, a `cpm` console script or a `.cpm` "
                                 "marker")), "this guard's description"),
@@ -226,20 +219,19 @@ def placements(root: Path, names: list[str]) -> list[str]:
 
 
 def test_every_brand_placement_equals_the_brand_guide() -> None:
-    assert placements(ROOT, tracked(ROOT)) == []
+    assert placements(REPO_ROOT, tracked(REPO_ROOT)) == []
 
 
 def test_the_old_name_stands_only_where_allowed() -> None:
-    assert strays(scope(public_files(), tracked(ROOT), ROOT)) == []
+    assert strays(scope(public_files(), tracked(REPO_ROOT), REPO_ROOT)) == []
 
 
 def test_the_brand_colours_mark_nothing_in_the_dashboard() -> None:
-    assert brand_colour_uses(ROOT, tracked(ROOT)) == []
+    assert brand_colour_uses(REPO_ROOT, tracked(REPO_ROOT)) == []
 
 
 def test_planted_a_brand_colour_in_a_view_is_caught(tmp_path: Path) -> None:
-    (tmp_path / "brand").mkdir()
-    shutil.copy(ROOT / GUIDE, tmp_path / GUIDE)
+    repository_copy(tmp_path, [GUIDE])
     view = "frontend/src/components/Badge.tsx"
     (tmp_path / view).parent.mkdir(parents=True)
     (tmp_path / view).write_text("const late = { color: '#d7b56a' };\nconst done = { color: brandGold };\n")
@@ -258,19 +250,11 @@ PACKAGE = f"src/{TECHNICAL_NAME}/__init__.py"  # a file that places the package'
 @pytest.fixture()
 def copy(tmp_path: Path) -> Path:
     """The files the placements are read from, copied into a scratch folder, with the package's folder."""
-    for name in PLACED:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / name, tmp_path / name)
+    repository_copy(tmp_path, PLACED)
     (tmp_path / PACKAGE).parent.mkdir(parents=True)
     (tmp_path / PACKAGE).touch()
     assert placements(tmp_path, [*PLACED, PACKAGE]) == []  # the copy agrees before the plant
     return tmp_path
-
-
-def plant(path: Path, old: str, new: str) -> None:
-    text = path.read_text()
-    assert old in text, old
-    path.write_text(text.replace(old, new, 1))
 
 
 @pytest.mark.parametrize(("name", "old", "new", "found"), [
@@ -315,7 +299,7 @@ def plant(path: Path, old: str, new: str) -> None:
         "manual-logo", "manual-favicon", "manual-address", "header-manual-link", "readme-manual-link",
         "documentation-url", "tokens-ts", "variables-css", "readme-lockup-relative"])
 def test_planted_a_placement_off_the_brand_guide_is_caught(copy: Path, name: str, old: str, new: str, found: str) -> None:
-    plant(copy / name, old, new)
+    plant(copy / name, old, new, 1)
     found_lines = placements(copy, [*PLACED, PACKAGE])
     assert [line for line in found_lines if line.startswith(found)], found_lines
 
@@ -330,14 +314,13 @@ def test_planted_an_old_package_folder_is_caught(copy: Path) -> None:
 def test_planted_an_untracked_cache_folder_passes_and_its_tracked_file_is_caught(copy: Path) -> None:
     # A cache of bytecode a rename left is untracked, so it is no part of the brand; the control: the same
     # folder, once a file in it is tracked, is caught.
-    git = ["git", "-C", str(copy)]
-    subprocess.run([*git, "init", "-q"], check=True, env=git_env(copy))
-    subprocess.run([*git, "add", "--", *PLACED, PACKAGE], check=True, env=git_env(copy))
+    git(copy, "init", "-q")
+    git(copy, "add", "--", *PLACED, PACKAGE)
     cache = copy / "src" / "cpm" / "__pycache__" / "places.cpython-314.pyc"
     cache.parent.mkdir(parents=True)
     cache.write_bytes(b"stale")
     assert placements(copy, tracked(copy)) == []
-    subprocess.run([*git, "add", "-f", "--", cache.relative_to(copy).as_posix()], check=True, env=git_env(copy))
+    git(copy, "add", "-f", "--", cache.relative_to(copy).as_posix())
     assert [line for line in placements(copy, tracked(copy)) if line.startswith("the Python package's folder")]
 
 
@@ -378,7 +361,7 @@ def test_planted_the_old_name_in_each_kind_of_file_read_is_caught_and_in_a_priva
     sorts them, planted with the old name: each is caught but a private record under docs/. In a repository
     that keeps nothing private, every one is caught."""
     public = public_files()
-    kinds = {(name in public, name.split("/")[0]): name for name in tracked(ROOT) if name != THIS}
+    kinds = {(name in public, name.split("/")[0]): name for name in tracked(REPO_ROOT) if name != THIS}
     planted = sorted(kinds.values())
     for name in planted:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
@@ -386,7 +369,7 @@ def test_planted_the_old_name_in_each_kind_of_file_read_is_caught_and_in_a_priva
     records = [name for name in planted if name not in public and name.startswith(RECORDS)]
     found = strays(scope({name: tmp_path / name for name in planted if name in public}, planted, tmp_path))
     assert sorted(found) == sorted(f"{name}:2: Run cpm load." for name in planted if name not in records)
-    if (ROOT / CONFIG).is_file():  # the controls: a config keeps private records, and private files agents follow
+    if (REPO_ROOT / CONFIG).is_file():  # the controls: a config keeps private records, and private files agents follow
         assert records and [name for name in planted if name not in public and name not in records]
 
 

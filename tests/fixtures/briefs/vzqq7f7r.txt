@@ -1,19 +1,29 @@
 vzqq7f7r  Make slides
-Project   : ta3jcmwy  Fixture talk
-Status    : not_started
-Owner     : agents
-Type      : talks
-Hours     : 6
-Remaining : none
-To start  : cranepm status vzqq7f7r in_progress
+Status     : not_started
+Owner      : agents
+Est. Hours : 6
+Project    : ta3jcmwy  Fixture talk
+Serves     : talk-given
+Type       : talks
+Remaining  : none
+To start   : cranepm status vzqq7f7r in_progress
 
 WHY
-Purpose: Show the draft's result to the group.
-Goal (ta3jcmwy): Present the paper's result at the group meeting, so the contract carries a dependency between projects.
-Serves: talk-given. The talk is given at the group meeting
+Show the draft's result to the group.
 
 DONE WHEN
-Slides build from the repository.
+- Slides build from the repository.
+
+GOAL
+Present the paper's result at the group meeting, so the contract carries a dependency between projects.
+
+READ FIRST
+Place      : none
+Governance : @GOVERNANCE@/tk/GOVERNANCE.md, then @GOVERNANCE@/data/GOVERNANCE.md
+Principles : the working principles and the decision method, working-principles.md and decision-method.md in CranePM's Claude Code plugin; /cranepm:trace-decision runs the method
+Found work : file it with cranepm add task, under the goal it serves, not done in the task
+Correct    : cranepm edit vzqq7f7r, when the task itself is wrong
+Report     : cranepm report vzqq7f7r, in the place the work is committed in; add where the work stopped and why, if it stopped
 
 WHEN (data date Mon 2026-11-16 09:00 EST)
 Start                 : Wed 2026-11-18 15:00 EST
@@ -33,6 +43,14 @@ WAITS ON
 - wv0fmx0q  Draft talk outline  [not_started]  finish Mon 2026-11-16 13:00 EST  lag 0 h
   Purpose: Decide what the talk claims before slides exist.
   Done when: Outline in the talk notes.
+
+OPEN QUESTIONS, waiting on Alex
+- kvksfbxw  Review analysis  [not_started]
+  Purpose: Check the agent's figures before they enter the draft.
+- s45tvwmk  Write draft  [not_started]
+  Purpose: State the result for co-authors and for the talk.
+- wv0fmx0q  Draft talk outline  [not_started]
+  Purpose: Decide what the talk claims before slides exist.
 
 WAITED ON BY
 - z4h6m1d6  Rehearse talk  [not_started]  start Thu 2026-11-19 13:00 EST  lag 0 h
