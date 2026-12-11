@@ -366,7 +366,7 @@ def defaults_shown(home: Path, workspace: str, zone: str) -> str:
 def with_agent(start: str, plugin: bool = False) -> str:
     install = ("" if plugin else
                f"  1. Install CranePM's plugin for Claude Code:\n"
-               f"     claude plugin marketplace add {TECHNICAL_NAME}/{TECHNICAL_NAME}\n"
+               f"     claude plugin marketplace add {claude_settings.MARKETPLACE_REPOSITORY}\n"
                f"     claude plugin install {TECHNICAL_NAME}@{TECHNICAL_NAME}\n")
     first = 1 if plugin else 2
     return (f"Next:\n{install}"

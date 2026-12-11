@@ -47,7 +47,9 @@ def rule_path(folder: Path) -> str:
 
 BACKUP_SUFFIX = f".before-{TECHNICAL_NAME}"  # the settings file as it was before init's rules
 PLUGIN = f"{TECHNICAL_NAME}@{TECHNICAL_NAME}"  # the plugin, as its marketplace names it
-PLUGIN_INSTALL = (f"claude plugin marketplace add {TECHNICAL_NAME}/{TECHNICAL_NAME}", f"claude plugin install {PLUGIN}")
+# The organization's plugin catalogue, its own public repository, which names itself TECHNICAL_NAME.
+MARKETPLACE_REPOSITORY = f"{TECHNICAL_NAME}/marketplace"
+PLUGIN_INSTALL = (f"claude plugin marketplace add {MARKETPLACE_REPOSITORY}", f"claude plugin install {PLUGIN}")
 
 
 def settings_file() -> Path:

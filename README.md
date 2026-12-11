@@ -169,10 +169,11 @@ text, for any agent tool or none, and the [decision method guide](https://docs.c
 
 The current Claude Code plugin provides session-start briefs, `/cranepm:governance`, which drafts a project's governance with you, `/cranepm:trace-decision`, which traces a choice and records it in the commit that makes it, lead and worker roles, and guarded execution in onboarded places. The form of a recorded decision is checked by the commit hook `cranepm onboard` installs, in any agent tool. The [execution guide](https://docs.cranepm.org/en/stable/onboard.html#sessions-start-from-the-project) describes what the plugin checks, what it instructs agents to do, and what requires configuration. The macOS shell write boundary requires the shell-prefix setting; other agent tools do not automatically inherit these controls.
 
-Install it from this repository's marketplace, which holds the latest release, the one uv and pip install:
+Install it from the CranePM organization's marketplace, which lists the plugin as this repository's latest
+release holds it, the release uv and pip install:
 
 ```sh
-claude plugin marketplace add cranepm/cranepm
+claude plugin marketplace add cranepm/marketplace
 claude plugin install cranepm@cranepm
 ```
 

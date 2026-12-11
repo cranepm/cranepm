@@ -3,7 +3,7 @@ message: "If you use CranePM in your work, please cite it by the DOI this file g
 title: CranePM
 abstract: "Purpose-driven project management and execution"
 type: software
-version: "2026.12.11.3"
+version: "2026.12.11.4"
 authors:
   - family-names: Alterman
     given-names: B. L.

@@ -5,6 +5,15 @@ Every release of CranePM is listed here, newest first, in the form of
 the Nth release of that day, as [SECURITY.md](SECURITY.md) says. The section of each release is its
 GitHub Release's notes.
 
+## [2026.12.11.4] - 2026-12-11
+
+### Changed
+
+- **The organization's plugins install from one marketplace.** `claude plugin marketplace add cranepm/marketplace`
+  adds the CranePM organization's marketplace, its own repository, which lists CranePM's plugin and Draco, and
+  `cranepm init`, the README and Start your plan give it. Plugins keep their names, so `cranepm@cranepm` and
+  `draco@cranepm` install as before. CranePM's plugin names the release it came from.
+
 ## [2026.12.11.3] - 2026-12-11
 
 ### Added

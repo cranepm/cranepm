@@ -9,7 +9,7 @@ governance with you and makes the data home. You need CranePM ([Install](install
 second step, Claude Code with CranePM's plugin:
 
 ```sh
-claude plugin marketplace add cranepm/cranepm
+claude plugin marketplace add cranepm/marketplace
 claude plugin install cranepm@cranepm
 ```
 
