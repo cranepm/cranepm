@@ -5,6 +5,19 @@ Every release of CranePM is listed here, newest first, in the form of
 the Nth release of that day, as [SECURITY.md](SECURITY.md) says. The section of each release is its
 GitHub Release's notes.
 
+## [2026.12.11.3] - 2026-12-11
+
+### Added
+
+- **Draco in CranePM's plugin marketplace.** `claude plugin install draco@cranepm` installs Draco, a Claude Code
+  plugin for intentional scientific authorship, from the marketplace `claude plugin marketplace add
+  cranepm/cranepm` adds.
+
+### Changed
+
+- **The platform statement says Ubuntu's checks pass.** Ubuntu is still not supported; its checks, run for
+  information, passed for releases 2026.12.11.1 and 2026.12.11.2.
+
 ## [2026.12.11.2] - 2026-12-11
 
 ### Changed

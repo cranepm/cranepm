@@ -29,6 +29,7 @@ from pathlib import Path
 
 import pytest
 
+from cranepm import TECHNICAL_NAME
 from cranepm.cli.brief import PRINCIPLES_POINTER
 from cranepm.cli.guard import DISPATCH_ENV, dispatch_on
 from cranepm.cli.main import build_parser
@@ -80,9 +81,10 @@ FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 
 
 def plugin_folder(root: Path) -> Path:
-    """The folder the repository's marketplace names for its one plugin, checked to hold that plugin."""
+    """The folder the repository's marketplace names for its own plugin, CranePM's, checked to hold that plugin; the
+    marketplace also lists the organization's plugins kept in other repositories, such as Draco."""
     market = json.loads((root / MARKETPLACE).read_text())
-    [entry] = market["plugins"]
+    [entry] = [e for e in market["plugins"] if e["name"] == TECHNICAL_NAME]
     folder = (root / entry["source"]).resolve()
     manifest = json.loads((folder / ".claude-plugin" / "plugin.json").read_text())
     assert manifest["name"] == entry["name"], (manifest["name"], entry["name"])

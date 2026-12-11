@@ -1,8 +1,16 @@
 {
   "name": "cranepm",
   "description": "CranePM's working method in Claude Code: loads the working principles and the project's brief at the start of every session in an onboarded project, ships /governance and /trace-decision, which run the governance interview and the decision method through the cranepm command, and ships a lead and a worker subagent, which run a place's ready agent tasks.",
+  "author": {
+    "name": "CranePM"
+  },
   "homepage": "https://docs.cranepm.org",
   "repository": "https://github.com/cranepm/cranepm",
   "license": "BSD-3-Clause",
-  "keywords": ["cranepm", "governance", "decision-method", "planning"]
+  "keywords": [
+    "cranepm",
+    "governance",
+    "decision-method",
+    "planning"
+  ]
 }

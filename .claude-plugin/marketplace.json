@@ -1,11 +1,25 @@
 {
   "name": "cranepm",
-  "owner": {"name": "CranePM"},
+  "owner": {
+    "name": "CranePM"
+  },
+  "metadata": {
+    "description": "The plugins of the CranePM organization: CranePM's working method and Draco, for intentional scientific authorship."
+  },
   "plugins": [
     {
       "name": "cranepm",
       "source": "./method",
       "description": "CranePM's working method in Claude Code: the working principles in every session of an onboarded project, and the /governance and /trace-decision skills."
+    },
+    {
+      "name": "draco",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/cranepm/draco.git",
+        "path": "plugin"
+      },
+      "description": "Draco is a Claude Code plugin for intentional scientific authorship."
     }
   ]
 }

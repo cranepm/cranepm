@@ -56,7 +56,8 @@ plan can be explored before initializing its history.
 CranePM runs on Python 3.12, 3.13 or 3.14. Python 3.15
 waits on OR-Tools, the solver CranePM schedules with, which has no release for it yet. CranePM
 supports macOS, where it is developed, used day to day and checked in CI. CI also checks it on
-Ubuntu, for information only: Ubuntu is not supported, and its checks have not yet passed. No check
+Ubuntu, for information only: Ubuntu is not supported, though its checks passed for releases 2026.12.11.1 and
+2026.12.11.2. No check
 runs on Windows.
 
 Install it with [uv](https://docs.astral.sh/uv/), which gives CranePM an environment of its own,

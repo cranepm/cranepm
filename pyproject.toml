@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cranepm"
-version = "2026.12.11.2"
+version = "2026.12.11.3"
 description = "Purpose-driven project management and execution"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -33,8 +33,8 @@ changes, `make env` updates it.
 
 - **macOS.** Supported, developed and used day to day; its cells of the `full` job of
   `.github/workflows/checks.yml` gate every pull request.
-- **Linux.** Not supported. The same job runs on Ubuntu for information only, and its checks there have
-  not yet passed. The tests' browser needs its system libraries:
+- **Linux.** Not supported. The same job runs on Ubuntu for information only, and its checks there passed
+  for releases 2026.12.11.1 and 2026.12.11.2. The tests' browser needs its system libraries:
   `cd frontend && conda run -n cranepm npx playwright install-deps chromium`.
 - **Windows.** Not checked. The make targets and the hooks need a POSIX shell, and WSL 2 is untried.
 
