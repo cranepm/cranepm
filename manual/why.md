@@ -13,26 +13,40 @@ Each project establishes what it exists to accomplish: its purpose, intent and o
 You hold authority over what the work means. An agent may have the capability to make a choice while lacking the authority to settle it. Conversely, a choice may require more evidence, which the agent can obtain without your attention. CranePM's decision method distinguishes these questions: it directs agents to derive choices from governance, principles and evidence, investigate what is not yet known and determine whose judgment the choice requires. Where a choice only needs to conform to established principles, the method directs the agent to take it. Where a choice belongs to you, it directs the agent to take it for your review if the principles settle it, or ask you if they leave it open. An irreversible action is asked about before it is taken. A conflict between your answer and the governance returns for resolution, rather than making either the answer or the governance disappear.
 
 ```mermaid
+---
+config: {"flowchart": {"nodeSpacing": 15, "padding": 8}}
+---
 flowchart TD
-    Q["Choice arises in the work"] --> G["Trace to governance, principles and evidence"]
-    G --> B{"Grounds and principles settle the choice?"}
-    B -->|No grounds| O["Record open question"]
-    B -->|Governance or principle gap| H["Human settles the gap"]
-    B -->|Alternatives can be weighed| A{"Whose decision?"}
-    A -->|Conformance| T["Agent takes the choice"]
-    A -->|Human kind, settled and reversible| R["Take for human review"]
-    A -->|Human kind, open or irreversible| U["Ask the human"]
+    Q["1 choice-arises<br/>Choice arises in the work"] --> G["2 serves-governance<br/>Trace to governance, principles and evidence"]
+    G --> B{"4 grounded<br/>Grounds and principles settle the choice?"}
+    B -->|No grounds| O["4 grounded<br/>Record open question"]
+    B -->|Governance or principle gap| H["3 governing-principles<br/>Human settles the gap"]
+    B -->|Alternatives can be weighed| A{"7 who-decides<br/>Whose decision?"}
+    A -->|Only has to conform| T["7 who-decides<br/>Agent takes the choice"]
+    A -->|Yours, settled by the principles and reversible| R["7 who-decides<br/>Take for human review"]
+    A -->|Yours, left open or irreversible| U["7 who-decides<br/>Ask the human"]
     H --> G
-    U --> X["Re-trace the answer"]
+    U --> X["7 who-decides<br/>Re-trace the answer"]
     X -->|Conflict| U
     X -->|Agrees| T
     R --> T
     R -.->|Revision at review| X
-    T --> V["Carry into work, check, record decision"]
+    T --> V["8 carried<br/>Carry into work, check, record decision"]
     V -.->|Later choice draws on settled content| G
+    click Q href "decision-method.html#choice-arises" "1 choice-arises: Choice arises in the work"
+    click G href "decision-method.html#serves-governance" "2 serves-governance: Trace to governance, principles and evidence"
+    click B href "decision-method.html#grounded" "4 grounded: Grounds and principles settle the choice?"
+    click O href "decision-method.html#grounded" "4 grounded: Record open question"
+    click H href "decision-method.html#governing-principles" "3 governing-principles: Human settles the gap"
+    click A href "decision-method.html#who-decides" "7 who-decides: Whose decision?"
+    click T href "decision-method.html#who-decides" "7 who-decides: Agent takes the choice"
+    click R href "decision-method.html#who-decides" "7 who-decides: Take for human review"
+    click U href "decision-method.html#who-decides" "7 who-decides: Ask the human"
+    click X href "decision-method.html#who-decides" "7 who-decides: Re-trace the answer"
+    click V href "decision-method.html#carried" "8 carried: Carry into work, check, record decision"
 ```
 
-The diagram follows the reasoning method agents are instructed to apply. The [decision method](decision-method.md) gives the complete flow, including the criteria for finishing work. The grounds, weighed alternatives and recommendation accompany a question to you, so you can focus on the judgment the agent cannot settle. Decision records preserve the reasoning for review; [Evaluating CranePM](claims.md) explains how those records and their checks support evaluation.
+The diagram follows the reasoning method agents are instructed to apply; click a step to read the section of the method that explains it. The [decision method](decision-method.md) gives the complete flow, including the criteria for finishing work. The grounds, weighed alternatives and recommendation accompany a question to you, so you can focus on the judgment the agent cannot settle. Decision records preserve the reasoning for review; [Evaluating CranePM](claims.md) explains how those records and their checks support evaluation.
 
 ## Execution fits real resources
 
@@ -55,9 +69,19 @@ flowchart TD
     M -->|Pass| L["Land on main and record completion"]
     M -->|Fail| D
     L --> P
+    click P href "plan.html#projects-groups-and-tasks" "Governance and task plan"
+    click S href "example.html#what-the-schedule-promises" "Schedule: time, capacity, dependencies, deadlines"
+    click B href "onboard.html#sessions-start-from-the-project" "Task brief and claimed run"
+    click W href "onboard.html#sessions-start-from-the-project" "Lead or configured session dispatches worker"
+    click D href "onboard.html#sessions-start-from-the-project" "Worker carries task in its worktree"
+    click C href "onboard.html#commits-report-progress" "Decisions and work recorded in commits"
+    click F href "found-work.html#in-scope" "Additional work found?"
+    click H href "found-work.html#the-run-s-record" "Wait for human acceptance"
+    click M href "onboard.html#sessions-start-from-the-project" "Branch integration check"
+    click L href "onboard.html#sessions-start-from-the-project" "Land on main and record completion"
 ```
 
-The diagram shows the current Claude Code execution architecture. Dispatch and the shell write boundary require their respective configuration; worker tests before handoff are instructed, while the integration check can refuse a merge. The [execution guide](onboard.md#sessions-start-from-the-project) describes the controls, including stop and halt, and their limits.
+The diagram shows the current Claude Code execution architecture; click a step to read the section that explains it. Dispatch and the shell write boundary require their respective configuration; worker tests before handoff are instructed, while the integration check can refuse a merge. The [execution guide](onboard.md#sessions-start-from-the-project) describes the controls, including stop and halt, and their limits.
 
 ## Continuity resides in the work
 

@@ -27,24 +27,25 @@ flowchart TD
         direction TB
         subgraph SM["Seams: a guard holds who decides and when it is done"]
             direction TB
-            WHY["human-holds-the-why<br/>guard: asked where the principles leave it open,<br/>marked for review where they settle it,<br/>asked first where it cannot be undone"]
-            FITS["done-when-it-fits<br/>guard: acceptance criteria where they exist"]
+            WHY["human-holds-the-why"]
+            FITS["done-when-it-fits"]
         end
         subgraph G["Held by a guard"]
             direction TB
-            HOME["one-home-per-idea<br/>guard: search for an existing home"]
-            NAMES["names-predict-their-content<br/>guard: check it against its siblings and its readers"]
-            PREDICT["each-layer-predicts-the-next<br/>guard: predict first, then record"]
-            EXPOSE["expose-what-the-layer-above-needs<br/>guard: hold what it is for; the layer below adds the detail"]
-            MIRROR["mirror-an-existing-form<br/>guard: name the form mirrored"]
-            CHECK["claims-carry-their-check<br/>guard: the named check"]
-            HOLDS["state-what-holds<br/>guard, tentative: name the positive"]
+            HOME["one-home-per-idea"]
+            NAMES["names-predict-their-content"]
+            PREDICT["each-layer-predicts-the-next"]
+            EXPOSE["expose-what-the-layer-above-needs"]
+            MIRROR["mirror-an-existing-form"]
+            CHECK["claims-carry-their-check"]
+            HOLDS["state-what-holds"]
             HOME ~~~ NAMES ~~~ PREDICT ~~~ EXPOSE ~~~ MIRROR ~~~ CHECK ~~~ HOLDS
         end
         subgraph J["Judgment only"]
             DENSITY["density-not-line-count"]
         end
     end
+    SM ~~~ J
     PR -->|authority flows down| DS["The design and the work"]
     DS --> COH["Coherence: checkable relations<br/>one home, layer transparency, fitting names, narrow layers"]
     COH --> HAR["Harmony: the parts fit<br/>the human's judgment, never a rule"]

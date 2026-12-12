@@ -1,0 +1,90 @@
+# The click lines the manual adds to each chart it includes from method/, which manual/conf.py writes into the chart
+# as it includes the file, so each node of the chart as the manual draws it links to the section that explains its
+# step, its full label the hover text. A table for each included file, by its path from the repository's root, holds
+# a key for each of its charts, "chart <n>" for the file's nth Mermaid chart, holding that chart's click lines in the
+# form tests/test_manual_charts.py holds. The chart's one home stays its method file, which the agents read as text;
+# its links, which serve the manual's readers, live here.
+
+["method/working-principles.md"]
+"chart 1" = '''
+click H href "#the-source-governance" "The human who holds the work"
+click GOV href "#the-source-governance" "Governance: GOVERNANCE.md purpose, intent, objectives"
+click M href "#the-source-governance" "The model: no authority of its own"
+click WHY href "#the-means-the-principles-each-with-its-guard" "human-holds-the-why. Guard: asked where the principles leave it open, marked for review where they settle it, asked first where it cannot be undone"
+click FITS href "#the-means-the-principles-each-with-its-guard" "done-when-it-fits. Guard: acceptance criteria where they exist"
+click HOME href "#the-means-the-principles-each-with-its-guard" "one-home-per-idea. Guard: search for an existing home"
+click NAMES href "#the-means-the-principles-each-with-its-guard" "names-predict-their-content. Guard: check it against its siblings and its readers"
+click PREDICT href "#the-means-the-principles-each-with-its-guard" "each-layer-predicts-the-next. Guard: predict first, then record"
+click EXPOSE href "#the-means-the-principles-each-with-its-guard" "expose-what-the-layer-above-needs. Guard: hold what it is for; the layer below adds the detail"
+click MIRROR href "#the-means-the-principles-each-with-its-guard" "mirror-an-existing-form. Guard: name the form mirrored"
+click CHECK href "#the-means-the-principles-each-with-its-guard" "claims-carry-their-check. Guard: the named check"
+click HOLDS href "#the-means-the-principles-each-with-its-guard" "state-what-holds. Guard, tentative: name the positive"
+click DENSITY href "#the-means-the-principles-each-with-its-guard" "density-not-line-count"
+click DS href "#the-source-governance" "The design and the work"
+click COH href "#the-property-harmony-rests-on-coherence" "Coherence: checkable relations one home, layer transparency, fitting names, narrow layers"
+click HAR href "#the-aim-harmony" "Harmony: the parts fit the human's judgment, never a rule"
+'''
+
+["method/decision-method.md"]
+"chart 1" = '''
+click MAIN href "#choice-traced-to-its-decision" "choice-traced-to-its-decision: steps 1 to 11"
+click WHO href "#choice-goes-to-its-holder" "choice-goes-to-its-holder: step 7's three outcomes"
+click GAP href "#gap-returns-to-the-human" "gap-returns-to-the-human: a why no level states"
+'''
+"chart 2" = '''
+click S1 href "#choice-arises" "1 choice-arises: Which flow raised this choice?"
+click S2 href "#serves-governance" "2 serves-governance: Which purpose or objective does it serve?"
+click G2 href "#gap-returns-to-the-human" "gap-returns-to-the-human"
+click S3 href "#governing-principles" "3 governing-principles: Which principles govern it?"
+click FIT href "#governing-principles" "Do the principles fit this choice?"
+click S4 href "#grounded" "4 grounded: What does it rest on?"
+click S5 href "#evidence-before-ruling" "5 evidence-before-ruling: Write the expected answer, then read the evidence"
+click S6 href "#weigh" "6 weigh: Alternatives against the principles, existing home first"
+click S7 href "#who-decides" "7 who-decides: Does it express what the work means, or can it not be undone?"
+click STOP href "#governing-principles" "Stop and bring it to the human: the principle, the choice that showed it, proposed wording. The principles untouched"
+click HD href "#governing-principles" "The human decides"
+click CHG href "#governing-principles" "The principle's wording is edited in the working principles; the commit names the choice that showed the need and the human's call"
+click KEEP href "#governing-principles" "Nothing changes"
+click OQ href "#grounded" "Open question, recorded where it belongs"
+click N7 href "#choice-goes-to-its-holder" "choice-goes-to-its-holder"
+click S8 href "#carried" "8 carried: Into the structure, procedure last"
+click S9 href "#checked" "9 checked: Do the checks show it holding?"
+click S10 href "#is-it-done" "10 is-it-done: Criteria, closed loop, or judgment"
+click S11 href "#the-decision" "11 the-decision: Objective, principles, grounds, alternatives, reason in the commit message; the principles untouched"
+'''
+"chart 3" = '''
+click F7 href "#choice-traced-to-its-decision" "from 7 who-decides in choice-traced-to-its-decision"
+click CL href "#who-decides" "The agent takes the alternative the principles favor"
+click REV href "#who-decides" "Take it, marked for the human's review with its kind and its trace"
+click ASK href "#who-decides" "Ask the human: alternatives and a recommendation"
+click AG href "#who-decides" "Do the trace and the answer agree?"
+click CON href "#who-decides" "The answer becomes the content of what it concerns"
+click CF href "#who-decides" "Raise the conflict to the human, naming the statement or principle it strains"
+click RT href "#who-decides" "Re-trace the answer from the governance down"
+click GV href "#who-decides" "GOVERNANCE.md revised"
+click H2 href "#gap-returns-to-the-human" "gap-returns-to-the-human"
+click T8 href "#choice-traced-to-its-decision" "to 8 carried in choice-traced-to-its-decision"
+'''
+"chart 4" = '''
+click F2 href "#choice-traced-to-its-decision" "from 2 serves-governance in choice-traced-to-its-decision"
+click R3 href "#choice-goes-to-its-holder" "from Re-trace the answer in choice-goes-to-its-holder"
+click V3 href "#choice-goes-to-its-holder" "to GOVERNANCE.md revised in choice-goes-to-its-holder"
+click GQ href "#serves-governance" "Is there a why no level states that would decide it once stated?"
+click OUT href "#serves-governance" "Outside the work"
+click HUM href "#serves-governance" "Governance gap: to the human, with its proof and proposed wording"
+'''
+
+["method/found-work.md"]
+"chart 1" = '''
+click F href "onboard.html#sessions-start-from-the-project" "A worker finds work beyond its next step"
+click T href "onboard.html#sessions-start-from-the-project" "Within its own task's done-when, or a trivial fix?"
+click D href "onboard.html#sessions-start-from-the-project" "The worker does it on its branch, with no new task"
+click A href "onboard.html#sessions-start-from-the-project" "The worker files it with cranepm add task, in the project it serves, the note carrying its trace, and lists it in its report: Added: id"
+click C href "#in-scope" "The lead runs the found-task check: cranepm check-found id --by finder --since run's start"
+click S href "#in-scope" "The lead starts it once it is READY, as any task of its own"
+click H href "#the-run-s-record" "It waits on the run's record, one human-owned task for the run"
+click U href "#the-run-s-record" "A task added since the run's start that no worker's report lists"
+click M href "#the-run-s-record" "The human decides each held task"
+click X href "#the-run-s-record" "Cancelled"
+click R href "#the-run-s-record" "The human closes the record"
+'''

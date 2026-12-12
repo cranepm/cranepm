@@ -19,48 +19,111 @@ choice derives from.
   so the human's.
 
 ## The flow
-The chart is the order every session runs; each numbered section below states what its step holds.
+The overview is the order every session runs, in three parts, and each part's chart follows it; each numbered
+section below states what its step holds. In the manual, a box opens its part or its step's section, and a box
+drawn short shows its full text on hover.
 
 ```mermaid
+---
+config: {"flowchart": {"wrappingWidth": 300}}
+---
 flowchart TD
-    S1["1 choice-arises<br/>Which flow raised this choice?"] --> S2["2 serves-governance<br/>Which purpose or objective does it serve?"]
-    S2 -->|serves none, or two statements pull apart| GQ{"Is there a why no level states<br/>that would decide it once stated?"}
-    GQ -->|no| OUT["Outside the work"]
-    GQ -->|yes| HUM["Governance gap: to the human,<br/>with its proof and proposed wording"]
-    HUM -->|the human revises the governance| GV
-    S2 --> S3["3 governing-principles<br/>Which principles govern it?"]
-    S3 --> FIT{"Do the principles<br/>fit this choice?"}
-    FIT -->|yes, nearly always| S4["4 grounded<br/>What does it rest on?"]
-    FIT -->|no: a principle looks wrong or incomplete, or two stall it| STOP["Stop and bring it to the human:<br/>the principle, the choice that showed it,<br/>proposed wording. The principles untouched"]
-    STOP --> HD{"The human decides"}
-    HD -->|change it| CHG["The principle's wording is edited<br/>in the working principles;<br/>the commit names the choice that showed the need<br/>and the human's call"]
-    HD -->|keep it| KEEP["Nothing changes"]
+    MAIN["choice-traced-to-its-decision"]
+    WHO["choice-goes-to-its-holder"]
+    GAP["gap-returns-to-the-human"]
+    MAIN -->|"whose choice is it?"| WHO
+    WHO -->|"taken, kept or answered; carried into the work"| MAIN
+    MAIN -->|"serves no stated purpose"| GAP
+    WHO -.->|"the answer meets a gap"| GAP
+    GAP -->|"governance revised; traced again"| WHO
+```
+
+### choice-traced-to-its-decision
+```mermaid
+---
+config: {"flowchart": {"nodeSpacing": 15, "padding": 8}}
+---
+flowchart TD
+    S1["1 choice-arises"] --> S2["2 serves-governance"]
+    G2(["gap-returns-to-the-human"])
+    S2 -->|serves none, or two statements pull apart| G2
+    S2 --> S3["3 governing-principles"]
+    S3 --> FIT{"Principles fit?"}
+    FIT -->|yes, nearly always| S4["4 grounded"]
+    S4 --> S5["5 evidence-before-ruling"]
+    S5 --> S6["6 weigh"]
+    S6 --> S7{"7 who-decides"}
+    subgraph gStop["When a principle does not fit"]
+        STOP["Stop: to the human"]
+        HD{"The human decides"}
+        CHG["Principle edited"]
+        KEEP["Nothing changes"]
+    end
+    FIT -->|no: a principle looks wrong or incomplete, or two stall it| STOP
+    STOP --> HD
+    HD -->|change it| CHG
+    HD -->|keep it| KEEP
     CHG --> S3
     KEEP --> S3
-    S4 -->|no grounds yet| OQ["Open question,<br/>recorded where it belongs"]
-    S4 --> S5["5 evidence-before-ruling<br/>Write the expected answer, then read the evidence"]
-    S5 --> S6["6 weigh<br/>Alternatives against the principles, existing home first"]
-    S6 --> S7{"7 who-decides<br/>Does it express what the work means,<br/>or can it not be undone?"}
-    S7 -->|no: it only has to conform| CL["The agent takes the alternative<br/>the principles favor"]
-    S7 -->|yes, the principles settle it| REV["Take it, marked for the human's review<br/>with its kind and its trace"]
-    S7 -->|yes, left open or cannot be undone| ASK["Ask the human:<br/>alternatives and a recommendation"]
-    REV -.->|the human revises it at review| RT
-    ASK --> RT["Re-trace the answer<br/>from the governance down"]
-    RT --> AG{"Do the trace and<br/>the answer agree?"}
-    AG -->|yes| CON["The answer becomes the content<br/>of what it concerns"]
-    AG -->|no| CF["Raise the conflict to the human,<br/>naming the statement or principle it strains"]
+    S4 -->|no grounds yet| OQ["Open question"]
+    N7(["choice-goes-to-its-holder"])
+    S7 --> N7
+    N7 --> S8["8 carried"]
+    subgraph gCarry["Carried until done"]
+        S8
+        S9["9 checked"]
+        S10{"10 is-it-done"}
+    end
+    S8 --> S9
+    S9 -->|content does not hold| S6
+    S9 --> S10
+    S10 -->|not yet| S8
+    S10 -->|done| S11["11 the-decision"]
+```
+
+### choice-goes-to-its-holder
+```mermaid
+---
+config: {"flowchart": {"nodeSpacing": 5, "padding": 8}}
+---
+flowchart TD
+    F7(["from 7 who-decides<br/>in choice-traced-to-its-decision"])
+    F7 -->|no: it only has to conform| CL["The agent takes<br/>the alternative<br/>the principles favor"]
+    F7 -->|yes, the principles settle it| REV["Take it, marked<br/>for review"]
+    F7 -->|yes, left open or cannot be undone| ASK["Ask the human"]
+    subgraph gRT["The re-trace: agree or conflict"]
+        AG{"Trace and<br/>answer agree?"}
+        CON["Answer becomes content"]
+        CF["Conflict to the human"]
+    end
+    REV -.->|the human revises it at review| RT["Re-trace the answer"]
+    ASK --> RT
+    RT --> AG
+    AG -->|yes| CON
+    AG -->|no| CF
     CF -->|human revises the answer| RT
     CF -->|human revises the governance| GV["GOVERNANCE.md revised"]
     GV --> RT
-    CL --> S8["8 carried<br/>Into the structure, procedure last"]
-    REV --> S8
-    CON --> S8
-    S8 --> S9["9 checked<br/>Do the checks show it holding?"]
-    S9 -->|content does not hold| S6
-    S9 --> S10{"10 is-it-done<br/>Criteria, closed loop, or judgment"}
-    S10 -->|not yet| S8
-    S10 -->|done| S11["11 the-decision<br/>Objective, principles, grounds, alternatives, reason<br/>in the commit message; the principles untouched"]
-    RT -.->|reaches a governance gap| HUM
+    H2(["gap-returns-to-the-human"])
+    RT -.->|reaches a governance gap| H2
+    H2 -->|the human revises the governance| GV
+    T8(["to 8 carried<br/>in choice-traced-to-its-decision"])
+    CL --> T8
+    REV --> T8
+    CON --> T8
+```
+
+### gap-returns-to-the-human
+```mermaid
+flowchart TD
+    F2(["from 2 serves-governance<br/>in choice-traced-to-its-decision"])
+    R3(["from Re-trace the answer<br/>in choice-goes-to-its-holder"])
+    V3(["to GOVERNANCE.md revised<br/>in choice-goes-to-its-holder"])
+    F2 -->|serves none, or two statements pull apart| GQ{"A why no level states?"}
+    GQ -->|no| OUT["Outside the work"]
+    GQ -->|yes| HUM["Governance gap:<br/>to the human"]
+    R3 -.->|reaches a governance gap| HUM
+    HUM -->|the human revises the governance| V3
 ```
 
 ## 1. choice-arises

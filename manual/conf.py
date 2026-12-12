@@ -2,6 +2,7 @@
 locally by `make manual`. The commands page is generated from CranePM's own argument parser."""
 
 import re
+import tomllib
 from pathlib import Path
 
 import cranepm.cli.drafts
@@ -27,11 +28,18 @@ html_theme_options = {"logo_only": True, "style_nav_header_background": _colours
 myst_heading_anchors = 3
 
 # Every ```mermaid fence, as GitHub renders it, becomes sphinxcontrib-mermaid's directive, which the reader's
-# browser draws with mermaid.js from the extension's pinned CDN copy, each chart fitting the column's width
-# as GitHub fits it. The theme has no dark mode, so the page states it is light: the extension then keeps a
-# light chart, and a light fullscreen view, for a reader whose browser prefers dark.
+# browser draws with mermaid.js from the extension's pinned CDN copy. The theme has no dark mode, so the page states
+# it is light: the extension then keeps a light chart, and a light fullscreen view, for a reader whose browser
+# prefers dark.
 myst_fence_as_directive = ["mermaid"]
 mermaid_height = "auto"
+
+# Every chart draws its text at one size, CHART_TEXT_PX, whatever the chart's width. Mermaid lays a chart's labels out
+# in the page's text, CHART_LAYOUT_PX, and draws the chart at its natural width (useMaxWidth, below); charts.css scales
+# each by their ratio. A chart then fits the column when its natural width times the ratio does: one wider is still
+# shrunk to the column by the extension's max-width, its text smaller, and make manual's browser check finds it.
+CHART_TEXT_PX = 11
+CHART_LAYOUT_PX = 16
 
 # The charts in CranePM's look: mermaid's base theme in the brand colours and the dashboard's typeface, both read
 # from their one home, so a change of either reaches the charts on a rebuild. Nodes are navy with light text,
@@ -49,6 +57,11 @@ def _tint(colour: str, share: float) -> str:
 mermaid_light_theme = mermaid_dark_theme = "base"
 mermaid_init_config = {
     "startOnLoad": False,
+    # A chart's node links to the section that explains its step by a click line, in the form tests/test_manual_charts.py
+    # holds: in the chart, for a chart of manual/, and from CHART_LINKS, for one included from method/. Mermaid's
+    # strictest level that keeps such links, strict: it draws each as a link with its hover text, as antiscript and
+    # loose do, and runs no script a chart names, as they may; sandbox draws none.
+    "securityLevel": "strict",
     "themeVariables": {
         "fontFamily": _font_ui,
         "background": "#FFFFFF",
@@ -66,14 +79,40 @@ mermaid_init_config = {
         "titleColor": _colours["Navy"],
     },
     # A group's title wraps to two lines in the column; the margin below it keeps the second line off the boxes.
-    "flowchart": {"subGraphTitleMargin": {"top": 4, "bottom": 24}},
+    # Each chart keeps its natural width, which charts.css scales to CHART_TEXT_PX.
+    "flowchart": {"subGraphTitleMargin": {"top": 4, "bottom": 24}, "useMaxWidth": False},
     # A flowchart's edge labels take the node text's colour, light, which the white label ground would hide.
     "themeCSS": f".edgeLabel, .edgeLabel p, .edgeLabel span {{ color: {_colours['Navy']}; }}",
 }
+
+# The charts the manual includes from method/ are the agents' text there, with no click lines; the manual adds each
+# chart's lines from their home on its side, CHART_LINKS, as it includes the file.
+CHART_LINKS = Path(__file__).with_name("chart-links.toml")
+_MERMAID_FENCE = re.compile(r"^```mermaid\n.*?^```$", re.M | re.S)
+
+
+def with_chart_links(text: str, source: str, links: Path = CHART_LINKS) -> str:
+    """`text`, the file at `source` from the repository's root, with the click lines `links` holds for each of its
+    charts written before the chart's closing fence. A chart `links` names that the text lacks is an error."""
+    charts = tomllib.loads(links.read_text()).get(source, {})
+    fences = list(_MERMAID_FENCE.finditer(text))
+    if missing := sorted(set(charts) - {f"chart {number}" for number in range(1, len(fences) + 1)}):
+        raise ValueError(f"{links.name} names {', '.join(missing)} of {source}, which has {len(fences)} charts")
+    for number, fence in reversed(list(enumerate(fences, 1))):
+        if lines := charts.get(f"chart {number}"):
+            close = fence.end() - len("```")
+            text = text[:close] + "".join(f"    {line}\n" for line in lines.splitlines()) + text[close:]
+    return text
+
+
+def _add_chart_links(app, relative_path, parent_docname, content):
+    """MyST's include-read event: the included file's charts with their click lines."""
+    source = (Path(app.srcdir) / relative_path).resolve().relative_to(_root).as_posix()
+    content[0] = with_chart_links(content[0], source)
 # The typeface's files reach the manual from brand/fonts, and their @font-face rules from the dashboard's
 # stylesheet, rewritten to the copies beside them in _static, so the charts load Inter offline as the views do.
 html_static_path = ["../brand/fonts"]
-html_css_files = ["brand-fonts.css"]
+html_css_files = ["brand-fonts.css", "charts.css"]
 
 
 def _brand_fonts(app, exception):
@@ -85,6 +124,22 @@ def _brand_fonts(app, exception):
     faces = [re.sub(r"url\('[^']*/([^'/]+)'\)", r"url('\1')", face) for face in re.findall(r"@font-face \{[^}]*\}", css)]
     rules = "\n".join(faces + [f".mermaid {{ font-family: {_font_ui}; }}"])
     (Path(app.outdir) / "_static" / "brand-fonts.css").write_text(rules + "\n")
+
+
+def _chart_size(app, exception):
+    """Writes _static/charts.css: each chart in the page's column at its natural width scaled to CHART_TEXT_PX, by a
+    rule more specific than the extension's own `pre.mermaid > svg`, which sets the width to the column's. The
+    fullscreen view draws its copy outside the column, so the rule leaves it as the extension sets it. The size is
+    also given as --chart-text-px, which make manual's browser check reads."""
+    if exception or app.builder.format != "html":
+        return
+    rules = (f":root {{ --chart-text-px: {CHART_TEXT_PX}; }}\n"
+             f".rst-content pre.mermaid > svg {{ width: auto; zoom: {CHART_TEXT_PX / CHART_LAYOUT_PX:g}; }}\n"
+             # Each chart is set off from the text around it by a frame, the mark's navy at a third of its strength, its
+             # padding narrow enough that the widest chart still fits the column inside it.
+             f".rst-content pre.mermaid {{ box-sizing: border-box; border: 1px solid {_colours['Navy']}55;"
+             f" border-radius: 6px; padding: 12px 6px; text-align: center; background: #FFFFFF; }}\n")
+    (Path(app.outdir) / "_static" / "charts.css").write_text(rules)
 
 
 # Mermaid sizes each box by measuring its label in the face the browser holds when it draws, on the page's load.
@@ -130,3 +185,5 @@ def setup(app):
     app.add_js_file(None, body="document.documentElement.dataset.theme = 'light';")
     app.add_js_file(None, body=_FACE_BEFORE_LOAD)
     app.connect("build-finished", _brand_fonts)
+    app.connect("build-finished", _chart_size)
+    app.connect("include-read", _add_chart_links)

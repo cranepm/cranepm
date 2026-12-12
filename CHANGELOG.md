@@ -5,6 +5,16 @@ Every release of CranePM is listed here, newest first, in the form of
 the Nth release of that day, as [SECURITY.md](SECURITY.md) says. The section of each release is its
 GitHub Release's notes.
 
+## [2026.12.11.5] - 2026-12-11
+
+### Changed
+
+- **The manual's diagrams are maps.** Each box in every diagram of the manual, the decision method's, the working
+  principles' and found work's included, links to the section that explains it, and shows its full text on hover.
+  The decision method's flow is an overview of three parts, each drawn in a chart of its own on the same page, and
+  the working principles' diagram names each principle by its slug, its guard shown on hover. Every diagram
+  draws its text at one size, and none is wider than the manual's column.
+
 ## [2026.12.11.4] - 2026-12-11
 
 ### Changed

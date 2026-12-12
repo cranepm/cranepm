@@ -11,7 +11,7 @@ Names in code type, such as `work-reports-itself`, are **slugs**: the short name
 
 CranePM is run by its own governance: one file for CranePM, the root, and one for each of two projects beneath it: the project tree and the schedule. Each is shown whole below, included from the file itself as it stands in [CranePM's repository](https://github.com/cranepm/cranepm).
 
-How the three connect, at a glance. Rounded boxes are purposes, square boxes intents, and the number is how many objectives show that intent working. The picture is drawn by hand to illustrate the flow; the files below are the source, and this picture may lag them.
+How the three connect, at a glance. Rounded boxes are purposes, square boxes intents, and the number is how many objectives show that intent working; click a box to read the section below that holds it. The picture is drawn by hand to illustrate the flow; the files below are the source, and this picture may lag them.
 
 ```mermaid
 flowchart TD
@@ -40,8 +40,28 @@ flowchart TD
   subgraph sched["The schedule"]
     wf(["work-fits-real-limits"]) --> s1["schedule-from-real-availability · 3"]
   end
+  tree ~~~ sched
   tree -. part of .-> cranepm
   sched -. part of .-> cranepm
+  click ic href "#purpose" "user-intent-carries"
+  click af href "#purpose" "ai-friction-falls"
+  click t1 href "#intent" "tasks-link-to-the-why · 1"
+  click t2 href "#intent" "work-is-tied-to-its-task · 1"
+  click t3 href "#intent" "work-flows-from-governance · 1"
+  click t4 href "#intent" "agents-work-where-the-work-lives · 3"
+  click t5 href "#intent" "files-are-the-handoff · 1"
+  click t6 href "#intent" "cranepm-is-one-designed-whole · 3"
+  click t7 href "#intent" "agents-develop-cranepm · 1"
+  click t8 href "#intent" "grow-from-running · 1"
+  click t9 href "#intent" "user-chooses-work-in-cranepm · 1"
+  click t10 href "#intent" "limits-are-enforced · 1"
+  click t11 href "#intent" "design-is-evaluable · 0"
+  click ws href "#project-tree" "work-has-one-structure"
+  click a1 href "#project-tree" "cranepm-holds-the-project-tree · 2"
+  click a2 href "#project-tree" "places-know-their-project · 1"
+  click a3 href "#project-tree" "sessions-start-from-the-project-tree · 1"
+  click wf href "#schedule" "work-fits-real-limits"
+  click s1 href "#schedule" "schedule-from-real-availability · 3"
 ```
 
 Each file holds its statements alone. The links from each statement to the ones it serves, its **trace**, are not part of the file (see [How the levels connect](#how-the-levels-connect)).

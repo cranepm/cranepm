@@ -143,9 +143,10 @@ SCREENSHOTS = dir=$$(mktemp -d) && data=$$($(PY) python tests/screenshot_data.py
 screenshots: ## Draw the manual's pictures of the views afresh into manual/screenshots, from `cranepm example`'s plan at pinned dates
 	$(call SCREENSHOTS,all)
 
-manual: ## Build the manual (manual/, published on Read the Docs) afresh into manual/_build, failing on any warning or on a picture of a view that differs from what `make screenshots` draws now
+manual: ## Build the manual (manual/, published on Read the Docs) afresh into manual/_build, failing on any warning, on a picture of a view that differs from what `make screenshots` draws now, or, in Chromium, on a chart's click line that draws no link or whose link does not navigate, a chart not drawn at the one text size or wider than the column, or a fullscreen view that opens no chart (frontend/tests/manual)
 	$(call SCREENSHOTS,none)
 	$(PY) sphinx-build -E -W -q -b html manual manual/_build/html
+	cd frontend && E2E_PORT=$$($(FREE_PORT)) $(NPX) playwright test -c playwright.manual.config.ts --reporter=dot
 	@echo "built manual/_build/html/index.html"
 
 brand: ## Outline the wordmark from brand/wordmark.py's FACE into every lockup, then render the social preview from the lockup
